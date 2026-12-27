@@ -1,5 +1,6 @@
 //! The three lists of the dashboard.
 
+use anstyle::RgbColor;
 use cage_core::Route;
 use chrono::{DateTime, Utc};
 use ratatui::{
@@ -15,24 +16,32 @@ use super::{
     text,
     view::{Clock, Screen, age},
 };
-use crate::ui::bytes;
+use crate::{theme, ui::bytes};
 
 pub const DIM: Style = Style::new().add_modifier(Modifier::DIM);
 
 pub fn accent() -> Style {
-    Style::new().fg(Color::Cyan)
+    fg(theme::colors().accent)
 }
 
 pub fn good() -> Style {
-    Style::new().fg(Color::Green)
+    fg(theme::colors().good)
 }
 
 pub fn caution() -> Style {
-    Style::new().fg(Color::Yellow)
+    fg(theme::colors().caution)
 }
 
 pub fn bad() -> Style {
-    Style::new().fg(Color::Red)
+    fg(theme::colors().bad)
+}
+
+fn fg(color: anstyle::Color) -> Style {
+    Style::new().fg(match color {
+        anstyle::Color::Ansi(c) => Color::Indexed(c as u8),
+        anstyle::Color::Ansi256(c) => Color::Indexed(c.0),
+        anstyle::Color::Rgb(RgbColor(r, g, b)) => Color::Rgb(r, g, b),
+    })
 }
 
 /// `[DIRECT]` and the gap after it.

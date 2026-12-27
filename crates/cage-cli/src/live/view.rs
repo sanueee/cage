@@ -1,6 +1,6 @@
-//! Layout of the dashboard. Colours come from the 16-colour palette and the
-//! background is never set, so it fits light and dark themes; everything a
-//! colour says is also said in words.
+//! Layout of the dashboard. Colours come from the theme and the background is
+//! never set, so it fits light and dark terminals; everything a colour says is
+//! also said in words.
 
 use chrono::{DateTime, NaiveDateTime, TimeDelta, Utc};
 use ratatui::{

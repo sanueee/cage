@@ -7,6 +7,7 @@ mod pick;
 mod preflight;
 mod session;
 mod signals;
+mod theme;
 mod ui;
 mod wizard;
 
@@ -46,6 +47,11 @@ enum Command {
     /// Manage profiles
     #[command(subcommand)]
     Profile(ProfileCommand),
+    /// Show the colour themes or choose one
+    Theme {
+        #[arg(value_parser = clap::builder::PossibleValuesParser::new(theme::THEMES.map(|t| t.name)))]
+        name: Option<String>,
+    },
 }
 
 #[derive(Args, Default)]
@@ -149,9 +155,13 @@ fn main() -> ExitCode {
 
 async fn run(cli: Cli) -> anyhow::Result<ExitCode> {
     let paths = Paths::discover().context("failed to find the home folder")?;
+    let settings = store::Settings::load(&paths)?;
+    if let Some(problem) = theme::activate(settings.theme.as_deref()) {
+        ui::warn(problem);
+    }
     let profile = match cli.profile {
         Some(p) => p,
-        None => match store::Settings::load(&paths)?.default_profile {
+        None => match settings.default_profile {
             Some(p) => p.parse().context("settings.toml: default_profile")?,
             None => ProfileName::default(),
         },
@@ -166,6 +176,7 @@ async fn run(cli: Cli) -> anyhow::Result<ExitCode> {
         Command::Logs(a) => commands::logs::run(&app, a).await,
         Command::Doctor => commands::doctor::run(&app).await,
         Command::Profile(c) => commands::profile::run(&app, c).await,
+        Command::Theme { name } => commands::theme::run(&app.paths, name.as_deref()),
     }
 }
 

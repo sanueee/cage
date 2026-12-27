@@ -8,31 +8,32 @@ use std::{
     time::Duration,
 };
 
-use anstyle::{AnsiColor, Color, Style};
-use inquire::ui::{Color as InquireColor, RenderConfig, StyleSheet, Styled};
+use anstyle::{Color, RgbColor, Style};
+use inquire::ui::{Color as InquireColor, ErrorMessageRenderConfig, RenderConfig, StyleSheet, Styled};
 
-const fn fg(c: AnsiColor) -> Style {
-    Style::new().fg_color(Some(Color::Ansi(c)))
-}
+use crate::theme;
 
 pub const DIM: Style = Style::new().dimmed();
 pub const BOLD: Style = Style::new().bold();
 
-/// Headings, keys to press, the proxy route.
+pub const fn fg(color: Color) -> Style {
+    Style::new().fg_color(Some(color))
+}
+
 pub fn accent() -> Style {
-    fg(AnsiColor::Cyan)
+    fg(theme::colors().accent)
 }
 
 pub fn good() -> Style {
-    fg(AnsiColor::Green)
+    fg(theme::colors().good)
 }
 
 pub fn caution() -> Style {
-    fg(AnsiColor::Yellow)
+    fg(theme::colors().caution)
 }
 
 pub fn bad() -> Style {
-    fg(AnsiColor::Red)
+    fg(theme::colors().bad)
 }
 
 pub fn paint(style: Style, text: impl Display) -> String {
@@ -80,19 +81,37 @@ pub fn require_terminal() -> anyhow::Result<()> {
 
 /// Call once before the first prompt.
 pub fn setup_prompts() {
-    let accent = StyleSheet::new().with_fg(InquireColor::DarkCyan);
-    let dim = StyleSheet::new().with_fg(InquireColor::DarkGrey);
-    let mut theme = RenderConfig::default_colored();
-    if std::env::var_os("NO_COLOR").is_some_and(|v| !v.is_empty()) {
-        theme = RenderConfig::empty();
-    } else {
-        theme.answer = accent;
-        theme.help_message = dim;
-        theme.prompt_prefix = Styled::new("?").with_fg(InquireColor::DarkCyan);
-        theme.answered_prompt_prefix = Styled::new(">").with_fg(InquireColor::DarkGreen);
+    let mut look = RenderConfig::empty();
+    if std::env::var_os("NO_COLOR").is_none_or(|v| v.is_empty()) {
+        let theme::Colors { accent, good, caution: _, bad } = theme::colors();
+        let [accent, good, bad] = [accent, good, bad].map(prompt_color);
+        let fg = |color| StyleSheet::new().with_fg(color);
+        look = RenderConfig {
+            prompt_prefix: Styled::new("?").with_fg(accent),
+            answered_prompt_prefix: Styled::new(">").with_fg(good),
+            answer: fg(accent),
+            highlighted_option_prefix: Styled::new(">").with_fg(accent),
+            selected_option: Some(fg(accent)),
+            selected_checkbox: Styled::new("[x]").with_fg(good),
+            help_message: fg(InquireColor::DarkGrey),
+            placeholder: fg(InquireColor::DarkGrey),
+            canceled_prompt_indicator: Styled::new("canceled").with_fg(InquireColor::DarkGrey),
+            error_message: ErrorMessageRenderConfig::default_colored()
+                .with_prefix(Styled::new("#").with_fg(bad))
+                .with_message(fg(bad)),
+            ..RenderConfig::default_colored()
+        };
     }
-    theme.canceled_prompt_indicator.content = "canceled";
-    inquire::set_global_render_config(theme);
+    look.canceled_prompt_indicator.content = "canceled";
+    inquire::set_global_render_config(look);
+}
+
+fn prompt_color(color: Color) -> InquireColor {
+    match color {
+        Color::Ansi(c) => InquireColor::AnsiValue(c as u8),
+        Color::Ansi256(c) => InquireColor::AnsiValue(c.0),
+        Color::Rgb(RgbColor(r, g, b)) => InquireColor::Rgb { r, g, b },
+    }
 }
 
 /// `None` when the user pressed Esc or Ctrl+C.

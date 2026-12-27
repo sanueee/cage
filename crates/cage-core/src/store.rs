@@ -202,6 +202,8 @@ fn same(a: &Item, b: &Item) -> bool {
 pub struct Settings {
     /// Profile used when `--profile` is not given.
     pub default_profile: Option<String>,
+    /// Name of a colour theme, see `cage theme`.
+    pub theme: Option<String>,
 }
 
 impl Settings {
