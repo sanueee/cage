@@ -1,6 +1,10 @@
 //! Turns a profile into Docker artefacts and drives the `docker` CLI.
 
+mod compose;
+mod dockerfile;
 pub mod engine;
+mod output;
+mod quote;
 mod render;
 
 use std::{collections::BTreeMap, io, path::Path};
@@ -46,13 +50,15 @@ pub struct Artifacts {
 }
 
 /// Pure function of its arguments. Refuses a config with validation errors.
-pub fn render(_profile: &ProfileName, _cfg: &Config, _ids: HostIds) -> Result<Artifacts, RenderError> {
-    todo!()
+pub fn render(profile: &ProfileName, cfg: &Config, ids: HostIds) -> Result<Artifacts, RenderError> {
+    render::render(profile, cfg, ids)
 }
 
 impl Artifacts {
     /// Replaces the contents of `dir` with these files.
-    pub fn write_to(&self, _dir: &Path) -> io::Result<()> {
-        todo!()
+    ///
+    /// Refuses a folder that is neither empty nor written by an earlier call.
+    pub fn write_to(&self, dir: &Path) -> io::Result<()> {
+        output::write(&self.files, dir)
     }
 }
