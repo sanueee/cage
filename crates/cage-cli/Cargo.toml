@@ -26,6 +26,9 @@ tokio.workspace = true
 unicode-width.workspace = true
 url.workspace = true
 
+[target.'cfg(unix)'.dependencies]
+rlimit.workspace = true
+
 [dev-dependencies]
 tempfile.workspace = true
 

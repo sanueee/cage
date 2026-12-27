@@ -1,6 +1,11 @@
 //! `cage`: run CLI tools and AI agents in an isolated Linux sandbox.
 
 mod commands;
+mod keys;
+mod pick;
+mod preflight;
+mod session;
+mod signals;
 mod ui;
 
 use std::process::ExitCode;

@@ -2,7 +2,11 @@
 //! only where it adds meaning. `anstream` drops styling when the output is not
 //! a terminal or `NO_COLOR` is set.
 
-use std::{fmt::Display, io::IsTerminal, time::Duration};
+use std::{
+    fmt::Display,
+    io::{IsTerminal, Write},
+    time::Duration,
+};
 
 use anstyle::{AnsiColor, Color, Style};
 use inquire::ui::{Color as InquireColor, RenderConfig, StyleSheet, Styled};
@@ -22,31 +26,34 @@ pub fn paint(style: Style, text: impl Display) -> String {
     format!("{style}{text}{style:#}")
 }
 
+// Write errors are ignored on purpose. `println!` panics when the terminal
+// window is already closed, and that is exactly when the cleanup has to run.
+
 pub fn ok(msg: impl Display) {
-    anstream::println!("{} {msg}", paint(GOOD, "[ ok ]"));
+    let _ = writeln!(anstream::stdout(), "{} {msg}", paint(GOOD, "[ ok ]"));
 }
 
 pub fn warn(msg: impl Display) {
-    anstream::eprintln!("{} {msg}", paint(CAUTION, "[warn]"));
+    let _ = writeln!(anstream::stderr(), "{} {msg}", paint(CAUTION, "[warn]"));
 }
 
 pub fn fail(msg: impl Display) {
-    anstream::eprintln!("{} {msg}", paint(BAD, "[fail]"));
+    let _ = writeln!(anstream::stderr(), "{} {msg}", paint(BAD, "[fail]"));
 }
 
 /// Secondary information, aligned with the labelled lines.
 pub fn note(msg: impl Display) {
-    anstream::println!("       {}", paint(DIM, msg));
+    let _ = writeln!(anstream::stdout(), "       {}", paint(DIM, msg));
 }
 
 pub fn title(msg: impl Display) {
-    anstream::println!("\n{}", paint(ACCENT.bold(), msg));
+    let _ = writeln!(anstream::stdout(), "\n{}", paint(ACCENT.bold(), msg));
 }
 
 /// `2/7  Папки` heading of a wizard step with a one-line explanation.
 pub fn step(n: usize, total: usize, name: &str, hint: &str) {
-    anstream::println!("\n{}  {}", paint(ACCENT, format!("{n}/{total}")), paint(BOLD, name));
-    anstream::println!("{}", paint(DIM, hint));
+    let _ = writeln!(anstream::stdout(), "\n{}  {}", paint(ACCENT, format!("{n}/{total}")), paint(BOLD, name));
+    let _ = writeln!(anstream::stdout(), "{}", paint(DIM, hint));
 }
 
 /// Prompts need a real terminal; scripts get a clear message instead.
