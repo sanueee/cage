@@ -138,7 +138,11 @@ impl Session<'_> {
             return;
         }
         match cage_check::reputation(proxy, provider, self.key.as_ref(), ip, self.opts.timeout).await {
-            Ok(Some(report)) => print_report(&report),
+            Ok(Some(report)) => {
+                for (name, value) in report_rows(&report, self.key.is_some()) {
+                    row(name, value);
+                }
+            }
             Ok(None) => {}
             Err(e) => ui::warn(format!("failed to get the IP reputation: {e}")),
         }
@@ -151,9 +155,9 @@ fn row(name: &str, value: impl std::fmt::Display) {
 
 fn latency_style(d: Duration) -> anstyle::Style {
     match d.as_millis() {
-        0..600 => ui::GOOD,
-        600..2000 => ui::CAUTION,
-        _ => ui::BAD,
+        0..600 => ui::good(),
+        600..2000 => ui::caution(),
+        _ => ui::bad(),
     }
 }
 
@@ -168,7 +172,7 @@ fn print_table(proxies: &[ProxyEndpoint], results: &[Liveness]) {
             }
             Err(e) => {
                 let why = ui::paint(ui::DIM, format!("{proxy}: {e}"));
-                anstream::println!("  {:>3}  {}  {why}", i + 1, ui::paint(ui::BAD, format!("{:>8}", "none")));
+                anstream::println!("  {:>3}  {}  {why}", i + 1, ui::paint(ui::bad(), format!("{:>8}", "none")));
             }
         }
     }
@@ -178,41 +182,53 @@ fn print_table(proxies: &[ProxyEndpoint], results: &[Liveness]) {
     ui::note(format!("responding: {live} of {}", results.len()));
 }
 
-fn print_report(r: &IpReport) {
-    let network = match (r.asn, &r.org) {
-        (Some(asn), Some(org)) => format!("AS{asn} {org}"),
-        (Some(asn), None) => format!("AS{asn}"),
-        (None, Some(org)) => org.clone(),
-        (None, None) => "unknown".into(),
-    };
-    row("Network", network);
-    let place: Vec<_> = [&r.country, &r.city].into_iter().flatten().map(String::as_str).collect();
-    row("Location", if place.is_empty() { "unknown".into() } else { place.join(", ") });
-    if !r.has_signals() {
-        return row("Grade", "no data: without an API key the service does not report risks");
+/// Rows the provider has no data for are left out.
+fn report_rows(r: &IpReport, with_key: bool) -> Vec<(&'static str, String)> {
+    let place = [r.country.clone(), r.city.clone()].into_iter().flatten().collect::<Vec<_>>().join(", ");
+    let network = [r.asn.map(|n| format!("AS{n}")), r.org.clone()].into_iter().flatten().collect::<Vec<_>>().join(" ");
+    let mut rows = vec![("Location", Some(place)), ("Network", Some(network)), ("Type", r.usage.clone())];
+    if r.has_signals() {
+        let style = match r.grade {
+            Grade::APlus | Grade::A | Grade::B => ui::good(),
+            Grade::C => ui::caution(),
+            Grade::D | Grade::F => ui::bad(),
+        };
+        rows.extend([
+            ("Risks", risks(r)),
+            ("Cleanliness", r.purity.map(|n| format!("{n} of 100"))),
+            ("Grade", Some(ui::paint(style.bold(), r.grade))),
+        ]);
+    } else if with_key {
+        rows.push(("Grade", Some("no data: the service did not rate this address".into())));
+    } else {
+        rows.push(("Grade", Some("no data: without an API key the service does not report risks".into())));
     }
-    let risks = risks(r);
-    let score = r.risk.map(|n| format!(" (risk score {n} of 100)")).unwrap_or_default();
-    row("Risks", format!("{}{score}", if risks.is_empty() { "none found".into() } else { risks.join(", ") }));
-    let style = match r.grade {
-        Grade::A | Grade::B => ui::GOOD,
-        Grade::C => ui::CAUTION,
-        Grade::D | Grade::F => ui::BAD,
-    };
-    row("Grade", ui::paint(style.bold(), format!("{:?}", r.grade)));
+    rows.into_iter().filter_map(|(name, value)| Some((name, value.filter(|v| !v.is_empty())?))).collect()
 }
 
-fn risks(r: &IpReport) -> Vec<&'static str> {
-    [
-        (r.datacenter, "datacenter"),
+/// `None` when the provider said nothing about risks: nobody looked for them,
+/// so "none found" would be misleading.
+fn risks(r: &IpReport) -> Option<String> {
+    let flags = [
+        // Not repeated where the type or the findings say it more precisely.
+        (r.datacenter.filter(|_| r.usage.is_none()), "datacenter"),
         (r.vpn, "VPN"),
         (r.proxy, "public proxy"),
         (r.tor, "Tor"),
-        (r.abuser, "abuse reports"),
-    ]
-    .into_iter()
-    .filter_map(|(flag, name)| (flag == Some(true)).then_some(name))
-    .collect()
+        (r.abuser.filter(|_| r.findings.is_empty()), "abuse reports"),
+    ];
+    if r.risk.is_none() && r.findings.is_empty() && flags.iter().all(|(flag, _)| flag.is_none()) {
+        return None;
+    }
+    let confirmed = flags.into_iter().filter_map(|(flag, name)| (flag == Some(true)).then_some(name));
+    let all: Vec<_> = confirmed.chain(r.findings.iter().map(String::as_str)).collect();
+    let found = if all.is_empty() { "none found".into() } else { all.join(", ") };
+    Some(match (r.risk, r.abuser) {
+        (Some(n), _) => format!("{found} (risk score {n} of 100)"),
+        // Free plans leave out the reports, and silence is not a clean record.
+        (None, None) if all.is_empty() => format!("{found}, but the service said nothing about abuse reports"),
+        _ => found,
+    })
 }
 
 /// A single line that is rewritten while results come in.
@@ -249,22 +265,87 @@ impl Progress {
 mod tests {
     use super::*;
 
-    #[test]
-    fn only_confirmed_risks_are_listed() {
-        let r = IpReport {
+    fn report() -> IpReport {
+        IpReport {
             ip: "1.1.1.1".parse().unwrap(),
             asn: None,
             org: None,
             country: None,
             city: None,
+            usage: None,
+            datacenter: None,
+            vpn: None,
+            proxy: None,
+            tor: None,
+            abuser: None,
+            findings: Vec::new(),
+            risk: None,
+            purity: None,
+            grade: Grade::B,
+        }
+    }
+
+    /// The rows as they look without colours.
+    fn shown(r: &IpReport, with_key: bool) -> Vec<String> {
+        let rows = report_rows(r, with_key).into_iter();
+        rows.map(|(name, value)| anstream::adapter::strip_str(&format!("{name}: {value}")).to_string()).collect()
+    }
+
+    #[test]
+    fn full_report() {
+        let r = IpReport {
+            asn: Some(15169),
+            org: Some("Google LLC".into()),
+            country: Some("United States".into()),
+            city: Some("Mountain View".into()),
+            usage: Some("Datacenter IP".into()),
             datacenter: Some(true),
             vpn: Some(false),
-            proxy: None,
-            tor: Some(true),
-            abuser: None,
-            risk: None,
-            grade: Grade::F,
+            abuser: Some(true),
+            findings: vec!["threat intelligence".into(), "187 abuse reports".into()],
+            purity: Some(71),
+            ..report()
         };
-        assert_eq!(risks(&r), ["datacenter", "Tor"]);
+        assert_eq!(
+            shown(&r, true),
+            [
+                "Location: United States, Mountain View",
+                "Network: AS15169 Google LLC",
+                "Type: Datacenter IP",
+                "Risks: threat intelligence, 187 abuse reports",
+                "Cleanliness: 71 of 100",
+                "Grade: B",
+            ]
+        );
+    }
+
+    #[test]
+    fn missing_data_is_neither_shown_nor_called_clean() {
+        let place = IpReport { country: Some("FR".into()), ..report() };
+        assert_eq!(
+            shown(&place, false),
+            ["Location: FR", "Grade: no data: without an API key the service does not report risks"]
+        );
+        assert_eq!(shown(&report(), true), ["Grade: no data: the service did not rate this address"]);
+
+        let scored = IpReport {
+            usage: Some("Residential IP".into()),
+            datacenter: Some(false),
+            purity: Some(97),
+            grade: Grade::APlus,
+            ..report()
+        };
+        assert_eq!(shown(&scored, true), ["Type: Residential IP", "Cleanliness: 97 of 100", "Grade: A+"]);
+        let free_plan = IpReport { tor: Some(false), ..scored };
+        assert_eq!(risks(&free_plan).as_deref(), Some("none found, but the service said nothing about abuse reports"));
+        assert_eq!(risks(&IpReport { abuser: Some(false), ..free_plan }).as_deref(), Some("none found"));
+    }
+
+    #[test]
+    fn only_confirmed_risks_are_listed() {
+        let r = IpReport { datacenter: Some(true), vpn: Some(false), tor: Some(true), ..report() };
+        assert_eq!(risks(&r).as_deref(), Some("datacenter, Tor"));
+        let r = IpReport { abuser: Some(true), risk: Some(80), ..report() };
+        assert_eq!(risks(&r).as_deref(), Some("abuse reports (risk score 80 of 100)"));
     }
 }

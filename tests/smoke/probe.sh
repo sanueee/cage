@@ -17,6 +17,10 @@ status() { curl -s -o /dev/null -m 20 -w '%{http_code}' "$1"; }
 # Through the bridge even for the names listed in NO_PROXY.
 connect_status() { curl -s -o /dev/null -m 20 --noproxy '' -w '%{http_connect}' "$1"; }
 
+echo "--- names"
+check "whoami prints the user name of the profile" test "$(whoami)" = tester
+check "hostname prints the host name of the profile" test "$(hostname)" = smoke-host
+
 echo "--- privileges"
 refuse "not root" test "$(id -u)" = 0
 check "no capabilities" grep -q '^CapEff:[[:space:]]*0000000000000000$' /proc/self/status

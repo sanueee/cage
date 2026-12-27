@@ -85,6 +85,9 @@ fn check_container(cfg: &Config, r: &mut Report) {
     }
     if !is_dns_label(&cfg.container.hostname) {
         r.error("container.hostname", "only Latin letters, digits and hyphens are allowed, up to 63 characters");
+    } else if cfg.container.hostname.eq_ignore_ascii_case("gate") {
+        // /etc/hosts maps the host name to the container itself and wins over DNS.
+        r.error("container.hostname", "this name is taken by the gateway container, the network would not work");
     }
     if !cfg.container.workdir.is_empty()
         && let Err(why) = check_container_path(&cfg.container.workdir)
@@ -220,8 +223,13 @@ fn check_network(cfg: &Config, r: &mut Report) {
     if n.isolation == Isolation::Soft {
         r.warn("network.isolation", "soft: programs that ignore HTTP_PROXY reach the network past the bridge");
     }
-    if cfg.reputation.provider == Provider::IpQualityScore && cfg.reputation.api_key.is_none() {
-        r.error("reputation.api_key", "ipqualityscore needs a key");
+    let needs_key = match cfg.reputation.provider {
+        Provider::None | Provider::IpapiIs | Provider::ProxycheckIo => None,
+        Provider::IpQualityScore => Some("ipqualityscore"),
+        Provider::CleanIp => Some("cleanip.io"),
+    };
+    if let (Some(name), SecretRef::None) = (needs_key, &cfg.reputation.api_key) {
+        r.error("reputation.api_key", format!("{name} needs a key"));
     }
 }
 
@@ -511,6 +519,17 @@ mod tests {
     }
 
     #[test]
+    fn host_name_is_a_label_and_not_the_gateway() {
+        let mut c = usable();
+        for (name, ok) in
+            [("lab-2", true), ("gateway", true), ("", false), ("a.b", false), ("-a", false), ("Gate", false)]
+        {
+            c.container.hostname = name.into();
+            assert_eq!(static_errors(&c).is_empty(), ok, "{name}");
+        }
+    }
+
+    #[test]
     fn package_names_cannot_carry_shell_syntax() {
         let mut c = usable();
         c.environment.apt = vec!["jq".into(), "a; rm -rf /".into(), "-o=x".into()];
@@ -606,6 +625,25 @@ mod tests {
         let issues = validate_static(&c);
         assert!(!has_errors(&issues), "{issues:?}");
         assert_eq!(issues.len(), 6, "{issues:?}");
+    }
+
+    #[test]
+    fn some_reputation_services_need_a_key() {
+        for (provider, needs_key) in [
+            ("none", false),
+            ("ipapi.is", false),
+            ("proxycheck.io", false),
+            ("ipqualityscore", true),
+            ("cleanip.io", true),
+        ] {
+            let mut c = usable();
+            c.reputation = toml::from_str(&format!("provider = \"{provider}\"")).unwrap();
+            let messages: Vec<_> = validate_static(&c).into_iter().map(|i| (i.key, i.message)).collect();
+            let missing = ("reputation.api_key".to_owned(), format!("{provider} needs a key"));
+            assert_eq!(messages, if needs_key { vec![missing] } else { vec![] });
+            c.reputation.api_key = SecretRef::Env("KEY".into());
+            assert!(validate_static(&c).is_empty());
+        }
     }
 
     #[test]

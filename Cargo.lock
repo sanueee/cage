@@ -236,7 +236,7 @@ checksum = "776dfebd015e2d8732c684a2c71003674ccb49457b539b9e82151ba38e96dd7c"
 
 [[package]]
 name = "cage-check"
-version = "0.1.0"
+version = "0.1.1"
 dependencies = [
  "bytes",
  "cage-core",
@@ -257,7 +257,7 @@ dependencies = [
 
 [[package]]
 name = "cage-cli"
-version = "0.1.0"
+version = "0.1.1"
 dependencies = [
  "anstream",
  "anstyle",
@@ -273,8 +273,10 @@ dependencies = [
  "inquire",
  "ratatui",
  "rlimit",
+ "rustix",
  "serde_json",
  "tempfile",
+ "terminal-colorsaurus",
  "tokio",
  "unicode-width",
  "url",
@@ -282,7 +284,7 @@ dependencies = [
 
 [[package]]
 name = "cage-clip"
-version = "0.1.0"
+version = "0.1.1"
 dependencies = [
  "arboard",
  "bytes",
@@ -301,7 +303,7 @@ dependencies = [
 
 [[package]]
 name = "cage-core"
-version = "0.1.0"
+version = "0.1.1"
 dependencies = [
  "directories",
  "dunce",
@@ -319,7 +321,7 @@ dependencies = [
 
 [[package]]
 name = "cage-docker"
-version = "0.1.0"
+version = "0.1.1"
 dependencies = [
  "cage-core",
  "cage-net",
@@ -334,7 +336,7 @@ dependencies = [
 
 [[package]]
 name = "cage-net"
-version = "0.1.0"
+version = "0.1.1"
 dependencies = [
  "bytes",
  "cage-core",
@@ -2534,6 +2536,32 @@ dependencies = [
 ]
 
 [[package]]
+name = "terminal-colorsaurus"
+version = "1.0.3"
+source = "registry+https://github.com/rust-lang/crates.io-index"
+checksum = "7a46bb5364467da040298c573c8a95dbf9a512efc039630409a03126e3703e90"
+dependencies = [
+ "cfg-if",
+ "libc",
+ "memchr",
+ "mio",
+ "terminal-trx",
+ "windows-sys 0.61.2",
+ "xterm-color",
+]
+
+[[package]]
+name = "terminal-trx"
+version = "0.2.6"
+source = "registry+https://github.com/rust-lang/crates.io-index"
+checksum = "3b3f27d9a8a177e57545481faec87acb45c6e854ed1e5a3658ad186c106f38ed"
+dependencies = [
+ "cfg-if",
+ "libc",
+ "windows-sys 0.61.2",
+]
+
+[[package]]
 name = "terminal_size"
 version = "0.4.4"
 source = "registry+https://github.com/rust-lang/crates.io-index"
@@ -3360,6 +3388,12 @@ name = "x11rb-protocol"
 version = "0.13.2"
 source = "registry+https://github.com/rust-lang/crates.io-index"
 checksum = "ea6fc2961e4ef194dcbfe56bb845534d0dc8098940c7e5c012a258bfec6701bd"
+
+[[package]]
+name = "xterm-color"
+version = "1.0.2"
+source = "registry+https://github.com/rust-lang/crates.io-index"
+checksum = "7008a9d8ba97a7e47d9b2df63fcdb8dade303010c5a7cd5bf2469d4da6eba673"
 
 [[package]]
 name = "yoke"

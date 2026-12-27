@@ -204,15 +204,15 @@ impl<Tz: TimeZone<Offset: std::fmt::Display>> Printer<Tz> {
 fn line<Tz: TimeZone<Offset: std::fmt::Display>>(e: &Event, time: &DateTime<Tz>, layout: Layout) -> String {
     let kind = match e.kind {
         Kind::Start => ui::DIM,
-        Kind::Open => ui::GOOD,
+        Kind::Open => ui::good(),
         Kind::Close => anstyle::Style::new(),
-        Kind::Fail => ui::BAD,
-        Kind::Clip => ui::ACCENT,
+        Kind::Fail => ui::bad(),
+        Kind::Clip => ui::accent(),
     };
     let route = match e.route {
-        Some(Route::Proxy) => ui::paint(ui::ACCENT, "[PROXY] "),
+        Some(Route::Proxy) => ui::paint(ui::accent(), "[PROXY] "),
         // Leaves with the address of the host, so it should catch the eye.
-        Some(Route::Direct) => ui::paint(ui::CAUTION, "[DIRECT]"),
+        Some(Route::Direct) => ui::paint(ui::caution(), "[DIRECT]"),
         None => " ".repeat(8),
     };
     let name = text::target(e);

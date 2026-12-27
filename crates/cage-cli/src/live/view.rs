@@ -1,12 +1,12 @@
-//! Layout of the dashboard. Colours come from the 16-colour palette and the
-//! background is never set, so it fits light and dark themes; everything a
-//! colour says is also said in words.
+//! Layout of the dashboard. Colours come from the theme and the background is
+//! never set, so it fits light and dark terminals; everything a colour says is
+//! also said in words.
 
 use chrono::{DateTime, NaiveDateTime, TimeDelta, Utc};
 use ratatui::{
     Frame,
     layout::{Constraint, Layout, Rect},
-    style::{Color, Modifier, Style, Stylize},
+    style::{Modifier, Style, Stylize},
     text::{Line, Span},
     widgets::{Block, Clear, Padding, Paragraph},
 };
@@ -15,7 +15,7 @@ use super::{
     chart::{self, TimeAxis},
     input::{Panel, Ui},
     model::{Lists, Model, Slot},
-    panels::{ACCENT, BAD, CAUTION, DIM, Table},
+    panels::{DIM, Table, accent, bad, caution, good},
     text,
 };
 use crate::ui::bytes;
@@ -90,15 +90,15 @@ fn draw_header(frame: &mut Frame, area: Rect, ui: &Ui, screen: &Screen) {
             if area.width >= 76 {
                 state += &(screen.clock)(since).format(", since %H:%M").to_string();
             }
-            (state, Style::new().fg(Color::Green))
+            (state, good())
         }
-        None => ("session not running".into(), CAUTION),
+        None => ("session not running".into(), caution()),
     };
     let profile = text::shorten(screen.profile, usize::from(area.width) - 46);
     let left = Line::from(vec!["cage ".bold(), profile.into(), "   ".into(), Span::styled(state, style)]);
     let mut right = Vec::new();
     if !ui.filter.is_empty() && !ui.typing {
-        right.push(Span::styled(format!("filter: {}", text::shorten(&ui.filter, 16)), CAUTION));
+        right.push(Span::styled(format!("filter: {}", text::shorten(&ui.filter, 16)), caution()));
         right.push("   ".into());
     }
     if ui.paused {
@@ -117,11 +117,11 @@ fn draw_header(frame: &mut Frame, area: Rect, ui: &Ui, screen: &Screen) {
 
 fn draw_tiles(frame: &mut Frame, area: Rect, screen: &Screen) {
     let t = &screen.model.totals;
-    let failed = if t.failed > 0 { BAD } else { Style::new() };
+    let failed = if t.failed > 0 { bad() } else { Style::new() };
     let mut tiles = vec![
         ("Downloaded", bytes(t.down), Style::new()),
         ("Uploaded", bytes(t.up), Style::new()),
-        ("Open", screen.model.active_count().to_string(), ACCENT),
+        ("Open", screen.model.active_count().to_string(), accent()),
         ("Started", t.started.to_string(), Style::new()),
         ("Failures", t.failed.to_string(), failed),
     ];
@@ -140,9 +140,9 @@ fn draw_traffic(frame: &mut Frame, area: Rect, rate_rows: u16, failures_only: bo
     let axis = TimeAxis::for_width(area.width);
     let slots = screen.model.chart(screen.now, axis.columns, axis.step);
     let values = |f: fn(&Slot) -> u64| slots.iter().map(f).collect::<Vec<_>>();
-    let volume = ("Volume of closed connections", values(|s| s.bytes), bytes as fn(u64) -> String, ACCENT);
+    let volume = ("Volume of closed connections", values(|s| s.bytes), bytes as fn(u64) -> String, accent());
     let count: fn(u64) -> String = |n| n.to_string();
-    let failed = ("Failures", values(|s| s.failed), count, BAD);
+    let failed = ("Failures", values(|s| s.failed), count, bad());
     let started = ("New connections", values(|s| s.started), count, DIM);
 
     let step = format!("column: {} s", axis.step);
@@ -214,7 +214,7 @@ fn draw_tabs(frame: &mut Frame, area: Rect, ui: &mut Ui, lists: &Lists, screen: 
             Panel::Failures => ("Failures", lists.failure_count()),
         };
         tabs.push(match ui.panel == panel {
-            true => Span::styled(format!("[{name} {count}]"), ACCENT.add_modifier(Modifier::BOLD)),
+            true => Span::styled(format!("[{name} {count}]"), accent().add_modifier(Modifier::BOLD)),
             false => Span::styled(format!(" {name} {count} "), DIM),
         });
         tabs.push(" ".into());
@@ -232,7 +232,7 @@ fn draw_tabs(frame: &mut Frame, area: Rect, ui: &mut Ui, lists: &Lists, screen: 
 /// `── Title ─────── note ──`; the focused panel has a heavy line.
 fn rule(frame: &mut Frame, area: Rect, title: &str, note: &str, focused: bool) {
     let (dash, line, name) = match focused {
-        true => ("━", ACCENT, ACCENT.add_modifier(Modifier::BOLD)),
+        true => ("━", accent(), accent().add_modifier(Modifier::BOLD)),
         false => ("─", DIM, Style::new().add_modifier(Modifier::BOLD)),
     };
     let note = if note.is_empty() { String::new() } else { format!(" {note} ") };
@@ -295,7 +295,7 @@ fn draw_help(frame: &mut Frame, area: Rect) {
 
     let (width, height) = (56, lines.len() as u16 + 4);
     let popup = area.centered(Constraint::Length(width), Constraint::Length(height));
-    let block = Block::bordered().title(" Help ".bold()).border_style(ACCENT).padding(Padding::new(2, 2, 1, 1));
+    let block = Block::bordered().title(" Help ".bold()).border_style(accent()).padding(Padding::new(2, 2, 1, 1));
     frame.render_widget(Clear, popup);
     frame.render_widget(Paragraph::new(lines).block(block), popup);
 }

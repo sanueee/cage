@@ -5,7 +5,7 @@ use std::{io::Write, process::ExitCode};
 use anyhow::{Context, bail};
 use cage_core::{
     Config, Paths, ProfileName,
-    store::{self, Settings},
+    store::{self, Settings, StoreError},
 };
 use cage_docker::{Docker, EngineError};
 use unicode_width::UnicodeWidthStr;
@@ -61,20 +61,36 @@ fn short_summary(cfg: &Config) -> String {
     format!("{folders}, {proxy}, {agents}")
 }
 
+/// A saved profile as lists show it.
+pub struct Row {
+    pub name: ProfileName,
+    pub default: bool,
+    pub summary: Result<String, StoreError>,
+}
+
+pub fn rows(paths: &Paths) -> anyhow::Result<Vec<Row>> {
+    let default = default_name(paths)?;
+    let row = |name: ProfileName| Row {
+        default: name.as_str() == default,
+        summary: store::load(&paths.profile_file(&name)).map(|cfg| short_summary(&cfg)),
+        name,
+    };
+    Ok(store::list_profiles(paths)?.into_iter().map(row).collect())
+}
+
 fn list(paths: &Paths) -> anyhow::Result<ExitCode> {
-    let names = store::list_profiles(paths)?;
-    if names.is_empty() {
+    let rows = rows(paths)?;
+    if rows.is_empty() {
         ui::note("no profiles yet, create the first one: cage init");
         return Ok(ExitCode::SUCCESS);
     }
-    let default = default_name(paths)?;
-    let column = names.iter().map(|n| n.as_str().width()).max().unwrap_or(0) + 2;
-    for name in &names {
-        let marker = if name.as_str() == default { ui::paint(ui::DIM, "  (default)") } else { String::new() };
-        match store::load(&paths.profile_file(name)) {
-            Ok(cfg) => {
+    let column = rows.iter().map(|r| r.name.as_str().width()).max().unwrap_or(0) + 2;
+    for Row { name, default, summary } in &rows {
+        let marker = if *default { ui::paint(ui::DIM, "  (default)") } else { String::new() };
+        match summary {
+            Ok(summary) => {
                 // A closed pipe (`cage profile list | head -1`) is not an error.
-                let _ = writeln!(anstream::stdout(), "{}{}{marker}", pad(name.as_str(), column), short_summary(&cfg));
+                let _ = writeln!(anstream::stdout(), "{}{summary}{marker}", pad(name.as_str(), column));
             }
             // The file is in the message, so it can be opened and fixed.
             Err(e) => ui::fail(format!("{name}{marker}: {}", e.to_string().trim_end())),
@@ -87,7 +103,7 @@ fn select(paths: &Paths, name: &ProfileName) -> anyhow::Result<ExitCode> {
     if !paths.profile_file(name).exists() {
         bail!("there is no profile `{name}`. To list the profiles: cage profile list");
     }
-    Settings { default_profile: Some(name.to_string()) }.save(paths)?;
+    Settings::update(paths, |s| s.default_profile = Some(name.to_string()))?;
     ui::ok(format!("profile {name} is now the default"));
     Ok(ExitCode::SUCCESS)
 }
@@ -195,7 +211,7 @@ async fn remove(app: &App) -> anyhow::Result<bool> {
         if let Some(next) = &next {
             ui::note(format!("the default profile is now {next}"));
         }
-        Settings { default_profile: next }.save(&app.paths)?;
+        Settings::update(&app.paths, |s| s.default_profile = next)?;
     }
     Ok(true)
 }

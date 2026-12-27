@@ -1,5 +1,9 @@
 version = 1
 
+[container]
+user = "tester"
+hostname = "smoke-host"
+
 [environment]
 modules = ["git", "gh"]
 dockerfile = """

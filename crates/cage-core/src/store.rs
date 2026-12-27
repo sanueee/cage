@@ -98,7 +98,10 @@ pub fn render_new(cfg: &Config) -> String {
 }
 
 const SECTION_COMMENTS: &[(&str, &str)] = &[
-    ("container", "The non-root user, the starting folder and the shell."),
+    (
+        "container",
+        "The non-root user and the host name (user@hostname in the prompt), the starting folder and the shell.",
+    ),
     (
         "environment",
         "What the image contains. Everything in this section is built into the image and survives a restart.\n\
@@ -126,7 +129,11 @@ const SECTION_COMMENTS: &[(&str, &str)] = &[
         "Where the SOCKS5 list comes from: none, keychain:NAME, env:VARIABLE, file:PATH.\n\
          The list itself stays on the host.",
     ),
-    ("reputation", "IP reputation check. provider: none, ipapi.is, proxycheck.io, ipqualityscore."),
+    (
+        "reputation",
+        "IP reputation check. provider: none, cleanip.io, ipapi.is, proxycheck.io, ipqualityscore.\n\
+         cleanip.io and ipqualityscore need a key.",
+    ),
     ("clipboard", "Clipboard bridge: images only, read-only."),
     ("security", "Container restrictions. Loosen them only if you understand the consequences."),
     ("resources", "Limits. Sizes: 512m, 4g."),
@@ -202,6 +209,8 @@ fn same(a: &Item, b: &Item) -> bool {
 pub struct Settings {
     /// Profile used when `--profile` is not given.
     pub default_profile: Option<String>,
+    /// Name of a colour theme, see `cage theme`.
+    pub theme: Option<String>,
 }
 
 impl Settings {
@@ -214,9 +223,12 @@ impl Settings {
         }
     }
 
-    pub fn save(&self, paths: &Paths) -> Result<(), StoreError> {
+    /// Changes one preference and keeps the others.
+    pub fn update(paths: &Paths, change: impl FnOnce(&mut Self)) -> Result<(), StoreError> {
+        let mut settings = Self::load(paths)?;
+        change(&mut settings);
         let path = paths.settings_file();
-        let text = toml::to_string_pretty(self).expect("settings are representable as TOML");
+        let text = toml::to_string_pretty(&settings).expect("settings are representable as TOML");
         write_private(&path, text.as_bytes()).map_err(|source| StoreError::Io { path, source })
     }
 }

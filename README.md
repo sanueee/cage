@@ -77,11 +77,12 @@ To check the installation, run `cage doctor`.
 ## First run
 
 ```sh
+cage          # choose the colours, see what to do next
 cage init     # answer the questions of the wizard
 cage start    # pick a proxy, confirm, work
 ```
 
-At the end the wizard offers to build the image. The first build downloads packages and takes several minutes, after that the image is reused.
+The wizard first asks for the user name and the host name inside the container, `dev` and `cage` by default: `whoami` and `hostname` print them. At the end it offers to build the image. The first build downloads packages and takes several minutes, after that the image is reused.
 
 On start `cage` checks the last proxy, shows the external IP and warns you if it has changed. Every start has to be confirmed with the `y` key. Enter starts nothing, so a session cannot begin by accident.
 
@@ -89,6 +90,7 @@ On start `cage` checks the last proxy, shows the external IP and warns you if it
 
 | Command | What it does |
 |---|---|
+| `cage` | shows the profiles on this computer, what to do next and the list of commands |
 | `cage init` | creates a profile with the wizard |
 | `cage configure` | changes any section of the profile through a menu |
 | `cage build` | generates the Dockerfile and compose.yaml and builds the image. `--no-cache`: from scratch, `--dry-run`: files only |
@@ -99,6 +101,7 @@ On start `cage` checks the last proxy, shows the external IP and warns you if it
 | `cage logs` | the bridge log. `-f`: follow, `--failed`: failures only, `--live`: live dashboard |
 | `cage doctor` | checks Docker, the config, permissions, ports, the proxy and the clipboard |
 | `cage profile list`, `use`, `remove` | manages profiles |
+| `cage theme`, `cage theme NAME` | shows the colour themes, chooses one |
 
 Every command accepts `--profile NAME`. Sessions of different profiles can run at the same time.
 
@@ -132,6 +135,12 @@ This is `cage logs --live` in a second terminal (the data is made up). From top 
  q quit  Tab panel  j/k scroll  p pause  f failures  / filter  ? help
 ```
 
+### Colours
+
+The text, the questions of the wizard and the dashboard share one theme of four colours with fixed meanings: accent (headings, keys, the `[PROXY]` route), good, caution (warnings, the `[DIRECT]` route) and failure. There are four themes with the colours of [Tokyo Night](https://github.com/folke/tokyonight.nvim), [Catppuccin](https://github.com/catppuccin/palette), [Gruvbox](https://github.com/morhetz/gruvbox) and [Rosé Pine](https://github.com/rose-pine/neovim). The first launch of `cage` asks which one you like, `cage theme` shows them all again.
+
+`cage` asks the terminal whether its background is light and then takes darker shades. If the colours still do not suit your terminal, `cage theme terminal` uses the ones set in it, and the variable `NO_COLOR=1` turns colours off.
+
 ## Configuration
 
 A profile is a single TOML file. `cage configure` changes only the lines it has to, your comments stay.
@@ -148,6 +157,7 @@ version = 1
 
 [container]
 user = "dev"                 # not root, the home folder is /home/dev
+hostname = "cage"            # follows @ in the prompt: dev@cage
 workdir = "/home/dev/work"
 shell = "bash"
 
@@ -188,7 +198,7 @@ liveness_url = "https://www.gstatic.com/generate_204"
 source = "keychain:proxies-default"   # or file:PATH, env:NAME, none
 
 [reputation]
-provider = "proxycheck.io"   # or ipapi.is, ipqualityscore (needs a key), none
+provider = "proxycheck.io"   # or cleanip.io, ipqualityscore (both need a key), ipapi.is, none
 api_key = "none"
 
 [clipboard]
@@ -245,6 +255,10 @@ host:1080
 ```
 
 In the URL form, special characters in the login and password are percent-encoded (`@` is `%40`).
+
+### IP check
+
+With a provider in `[reputation]`, `cage start` shows what the service knows about the external IP before you agree to start: the location, the network, its type, the risks and a grade from A to F. `cleanip.io` also rates how clean the address is, from 0 to 100, and needs an API key: `cage configure` asks for it. Its free plan covers 20 different addresses a day and names only three risks: proxy, VPN and Tor.
 
 ### Tools and agents
 

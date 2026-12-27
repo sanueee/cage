@@ -73,6 +73,7 @@ pub fn provider_name(p: Provider) -> &'static str {
         Provider::IpapiIs => "ipapi.is",
         Provider::ProxycheckIo => "proxycheck.io",
         Provider::IpQualityScore => "ipqualityscore",
+        Provider::CleanIp => "cleanip.io",
     }
 }
 
@@ -163,6 +164,7 @@ fn fields(section: Section, c: &Config) -> Vec<Field> {
         }
         Section::Container => vec![
             one("user", &c.container.user),
+            one("host name", &c.container.hostname),
             one("shell", &c.container.shell),
             one("starting folder", c.container.effective_workdir()),
         ],
@@ -290,7 +292,8 @@ pub fn brief(section: Section, c: &Config) -> String {
             format!("memory {}, CPU {}, /tmp {}", c.resources.memory, c.resources.cpus, c.resources.tmp_size)
         }
         Section::Container => {
-            format!("{}, {}, starts in {}", c.container.user, c.container.shell, c.container.effective_workdir())
+            let c = &c.container;
+            format!("{}@{}, {}, starts in {}", c.user, c.hostname, c.shell, c.effective_workdir())
         }
         Section::Network => {
             format!("{}, timeout {} s", isolation_name(c.network.isolation), c.network.connect_timeout_secs)
@@ -381,7 +384,7 @@ pub fn changes(old: &Config, new: &Config) -> Vec<(Section, String)> {
 #[cfg(test)]
 mod tests {
     use super::*;
-    use cage_core::config::{Agent, Module, Mount};
+    use cage_core::config::{Agent, Container, Module, Mount};
 
     #[test]
     fn menu_lines() {
@@ -394,6 +397,7 @@ mod tests {
         assert_eq!(brief(Section::Security, &c), "weakened: writable root, extra capabilities");
         c.environment.npm = vec!["prettier".into()];
         assert_eq!(brief(Section::Tools, &c), "git, node + 1 package");
+        assert_eq!(brief(Section::Container, &c), "dev@cage, bash, starts in /home/dev");
         for s in Section::ALL {
             assert!(!brief(s, &c).contains('\n') && !brief(s, &c).is_empty());
         }
@@ -413,6 +417,7 @@ mod tests {
         new.environment.modules = vec![Module::Rust];
         new.mounts.push(Mount { host: "~/w".into(), container: "/w".into(), mode: MountMode::Rw });
         new.environment.env.insert("KEY".into(), "hunter2".into());
+        new.container.hostname = "lab".into();
         let text: Vec<String> = changes(&old, &new).into_iter().map(|(s, t)| format!("{}|{t}", s.title())).collect();
         assert_eq!(
             text,
@@ -421,6 +426,7 @@ mod tests {
                 "Tools|modules: git -> rust",
                 "Routes|default: proxy -> direct",
                 "Routes|proxy: added *.openai.com",
+                "Container|host name: cage -> lab",
                 "Image|variables: none -> KEY",
             ]
         );
@@ -453,8 +459,12 @@ mod tests {
         new.resources.cpus = 1.0;
         new.clipboard.max_mb = 1;
         new.container.shell = "zsh".into();
+        new.container.hostname = "lab".into();
         new.environment.env.insert("KEY".into(), "value".into());
         assert!(!needs_rebuild(&profile, &old, &new));
+        // The account is created while the image is built.
+        let renamed = Config { container: Container { user: "ann".into(), ..old.container.clone() }, ..old.clone() };
+        assert!(needs_rebuild(&profile, &old, &renamed));
         new.agents.push(Agent { command: "x".into(), mode: AgentMode::Block, alias: None });
         assert!(needs_rebuild(&profile, &old, &new));
     }

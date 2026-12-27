@@ -22,12 +22,14 @@ crossterm.workspace = true
 inquire.workspace = true
 ratatui.workspace = true
 serde_json.workspace = true
+terminal-colorsaurus.workspace = true
 tokio.workspace = true
 unicode-width.workspace = true
 url.workspace = true
 
 [target.'cfg(unix)'.dependencies]
 rlimit.workspace = true
+rustix.workspace = true
 
 [dev-dependencies]
 tempfile.workspace = true

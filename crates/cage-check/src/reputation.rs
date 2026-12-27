@@ -7,6 +7,7 @@
 //! - <https://ipapi.is/developers.html>
 //! - <https://proxycheck.io/api/> (v3)
 //! - <https://www.ipqualityscore.com/documentation/proxy-detection-api/overview>
+//! - <https://cleanip.io/en-US/api-docs> (v2)
 
 use std::{net::IpAddr, time::Duration};
 
@@ -35,6 +36,7 @@ pub async fn reputation(
         Provider::IpapiIs => Service::IpapiIs,
         Provider::ProxycheckIo => Service::ProxycheckIo,
         Provider::IpQualityScore => Service::IpQualityScore,
+        Provider::CleanIp => Service::CleanIp,
     };
     ask(service, service.base(), proxy, key, ip, timeout).await.map(Some)
 }
@@ -44,6 +46,7 @@ enum Service {
     IpapiIs,
     ProxycheckIo,
     IpQualityScore,
+    CleanIp,
 }
 
 async fn ask(
@@ -67,6 +70,7 @@ impl Service {
             Self::IpapiIs => "ipapi.is",
             Self::ProxycheckIo => "proxycheck.io",
             Self::IpQualityScore => "ipqualityscore",
+            Self::CleanIp => "cleanip.io",
         }
     }
 
@@ -75,6 +79,7 @@ impl Service {
             Self::IpapiIs => "https://api.ipapi.is",
             Self::ProxycheckIo => "https://proxycheck.io",
             Self::IpQualityScore => "https://www.ipqualityscore.com",
+            Self::CleanIp => "https://api.cleanip.io",
         }
     }
 
@@ -87,6 +92,7 @@ impl Service {
             Self::IpapiIs => format!("/?q={ip}"),
             Self::ProxycheckIo => format!("/v3/{ip}"),
             Self::IpQualityScore => format!("/api/json/ip?ip={ip}"),
+            Self::CleanIp => format!("/api/v2/{ip}"),
         };
         let mut url = Url::parse(&format!("{base}{path}")).map_err(|_| fail("invalid service address"))?;
         let mut headers = HeaderMap::new();
@@ -99,7 +105,10 @@ impl Service {
         match (self, key) {
             (Self::IpapiIs, Some(key)) => secret_header(AUTHORIZATION, format!("Bearer {key}"))?,
             (Self::IpQualityScore, Some(key)) => secret_header(HeaderName::from_static("ipqs-key"), key.into())?,
-            (Self::IpQualityScore, None) => return Err(fail("an API key is needed, set it in reputation.api_key")),
+            (Self::CleanIp, Some(key)) => secret_header(HeaderName::from_static("x-api-key"), key.into())?,
+            (Self::IpQualityScore | Self::CleanIp, None) => {
+                return Err(fail("an API key is needed, set it in reputation.api_key"));
+            }
             // The only place this provider accepts a key is the URL.
             (Self::ProxycheckIo, Some(key)) => {
                 url.query_pairs_mut().append_pair("key", key);
@@ -116,6 +125,7 @@ impl Service {
             Self::IpapiIs => (!json["error"].is_null(), &json["error"]),
             Self::ProxycheckIo => (matches!(json["status"].as_str(), Some("denied" | "error")), &json["message"]),
             Self::IpQualityScore => (flag(&json["success"]) == Some(false), &json["message"]),
+            Self::CleanIp => (flag(&json["ok"]) == Some(false), &json["error"]),
         };
         if refused || !status.is_success() {
             let reason = match status.as_u16() {
@@ -145,8 +155,14 @@ impl Service {
                 None => return Err(CheckError::Body(format!("{name}: the response has no data about the address"))),
             },
             Self::IpQualityScore => ip_quality_score(&json, ip),
+            Self::CleanIp => clean_ip(&json, ip),
         };
-        Ok(IpReport { grade: grade(&report), ..report })
+        // A service that grades on its own knows more than the report shows.
+        let given = match self {
+            Self::CleanIp => given_grade(&json["score"]["grade"]),
+            _ => None,
+        };
+        Ok(IpReport { grade: given.unwrap_or_else(|| grade(&report)), ..report })
     }
 }
 
@@ -213,6 +229,58 @@ fn ip_quality_score(json: &Value, ip: IpAddr) -> IpReport {
     }
 }
 
+/// The free plan leaves out the city and every risk except the first three.
+/// `null` there means "no data", which is not the same as "not found".
+fn clean_ip(json: &Value, ip: IpAddr) -> IpReport {
+    let (place, asn, kind, risk) = (&json["location"], &json["asn"], &json["ip_type"], &json["risk"]);
+    let usage = kind["usage"].as_str();
+    let [threat, compromised] = ["threat_intel", "compromised"].map(|name| flag(&risk[name]));
+    let [reports, blocklists] = ["abuse_reports", "blacklists"].map(|name| number(&risk[name]).map(|n| n as u64));
+    let named = |name: &str, words: &str| (flag(&risk[name]) == Some(true)).then(|| words.to_owned());
+    let s = |n: u64| if n == 1 { "" } else { "s" };
+    let findings = [
+        named("relay", "relay"),
+        named("residential_proxy", "residential proxy"),
+        named("crawler", "crawler"),
+        named("threat_intel", "threat intelligence"),
+        named("compromised", "compromised device"),
+        reports.filter(|n| *n > 0).map(|n| format!("{n} abuse report{}", s(n))),
+        blocklists.filter(|n| *n > 0).map(|n| format!("on {n} blocklist{}", s(n))),
+        named("range_blacklisted", "blocklisted range"),
+    ];
+    IpReport {
+        asn: as_number(&asn["number"]),
+        org: text(&asn["name"]),
+        country: text(&place["country"]).or_else(|| text(&place["country_code"])),
+        city: text(&place["city"]),
+        usage: text(&kind["usage_label"]).or_else(|| text(&kind["usage"])).filter(|_| usage != Some("unknown")),
+        datacenter: match usage {
+            Some("datacenter") => Some(true),
+            Some("residential" | "mobile" | "business" | "education" | "government") => Some(false),
+            _ => None,
+        },
+        vpn: flag(&risk["vpn"]),
+        proxy: flag(&risk["proxy"]),
+        tor: flag(&risk["tor"]),
+        abuser: any([threat, compromised, reports.map(|n| n > 0), blocklists.map(|n| n > 0)]),
+        findings: findings.into_iter().flatten().collect(),
+        purity: score(&json["score"]["value"]),
+        ..blank(ip)
+    }
+}
+
+fn given_grade(value: &Value) -> Option<Grade> {
+    Some(match value.as_str()? {
+        "A+" => Grade::APlus,
+        "A" => Grade::A,
+        "B" => Grade::B,
+        "C" => Grade::C,
+        "D" => Grade::D,
+        "F" => Grade::F,
+        _ => return None,
+    })
+}
+
 /// The report about an address nothing is known about.
 fn blank(ip: IpAddr) -> IpReport {
     IpReport {
@@ -221,24 +289,28 @@ fn blank(ip: IpAddr) -> IpReport {
         org: None,
         country: None,
         city: None,
+        usage: None,
         datacenter: None,
         vpn: None,
         proxy: None,
         tor: None,
         abuser: None,
+        findings: Vec::new(),
         risk: None,
+        purity: None,
         grade: Grade::B,
     }
 }
 
-/// The first matching row wins. `None` never matches a row, so an unknown
-/// field neither lowers the grade nor earns an `A`.
+/// Used when the service gives no grade of its own. The first matching row
+/// wins. `None` never matches a row, so an unknown field neither lowers the
+/// grade nor earns an `A`.
 ///
 /// | Grade | Condition                              | Meaning                    |
 /// |-------|----------------------------------------|----------------------------|
 /// | F     | Tor, or risk of 90 and more            | blocked almost everywhere  |
 /// | D     | abuse reports, or risk of 75 and more  | often blocked              |
-/// | C     | known VPN or proxy                     | extra checks are likely    |
+/// | C     | known VPN or proxy, any other finding  | extra checks are likely    |
 /// | A     | known not to be a datacenter           | clean home or mobile       |
 /// | B     | everything else                        | clean datacenter, unknown  |
 ///
@@ -251,7 +323,7 @@ fn grade(report: &IpReport) -> Grade {
         Grade::F
     } else if yes(report.abuser) || risk >= 75 {
         Grade::D
-    } else if yes(report.vpn) || yes(report.proxy) {
+    } else if yes(report.vpn) || yes(report.proxy) || !report.findings.is_empty() {
         Grade::C
     } else if report.datacenter == Some(false) {
         Grade::A
@@ -261,7 +333,7 @@ fn grade(report: &IpReport) -> Grade {
 }
 
 /// `Some(true)` if any source says yes, `None` if none of them says anything.
-fn any(sources: [Option<bool>; 2]) -> Option<bool> {
+fn any<const N: usize>(sources: [Option<bool>; N]) -> Option<bool> {
     sources.into_iter().flatten().reduce(|a, b| a || b)
 }
 
@@ -312,7 +384,7 @@ mod tests {
 
     const KEY: &str = "111111-aBcDeF-333333";
     const LIMIT: Duration = Duration::from_secs(5);
-    const ALL: [Service; 3] = [Service::IpapiIs, Service::ProxycheckIo, Service::IpQualityScore];
+    const ALL: [Service; 4] = [Service::IpapiIs, Service::ProxycheckIo, Service::IpQualityScore, Service::CleanIp];
 
     fn ip() -> IpAddr {
         "107.174.138.172".parse().unwrap()
@@ -357,6 +429,19 @@ mod tests {
         "tor": false, "active_vpn": false, "active_tor": false, "recent_abuse": true, "frequent_abuser": false,
         "abuse_velocity": "medium", "mobile": false, "fraud_score": 25, "request_id": "0w8WYS"}"#;
 
+    /// From <https://cleanip.io/en-US/api-docs>, shortened.
+    const CLEAN_IP: &str = r#"{
+        "ok": true, "ip": "8.8.8.8", "ip_version": "IPv4",
+        "location": {"country": "United States", "country_code": "US", "region": "California", "city": "Mountain View"},
+        "asn": {"number": 15169, "name": "Google LLC", "type": "hosting", "type_label": "Hosting"},
+        "ip_type": {"origin": "dns", "origin_label": "Public DNS", "usage": "datacenter",
+            "usage_label": "Datacenter IP"},
+        "score": {"value": 71, "grade": "B"},
+        "risk": {"proxy": false, "vpn": false, "tor": false, "relay": false, "residential_proxy": false,
+            "crawler": false, "threat_intel": true, "compromised": false, "abuse_reports": 187, "blacklists": 0,
+            "range_blacklisted": false},
+        "scenarios": [{"key": "ai", "name": "AI apps", "score": 63, "status": "caution"}]}"#;
+
     #[test]
     fn proxycheck_risk_does_not_repeat_the_proxy_flag() {
         let answer = |proxy: bool, risk: u8| {
@@ -385,6 +470,7 @@ mod tests {
                 abuser: Some(true),
                 risk: None,
                 grade: Grade::F,
+                ..blank(ip())
             }
         );
         assert_eq!(
@@ -402,6 +488,7 @@ mod tests {
                 abuser: Some(true),
                 risk: None,
                 grade: Grade::D,
+                ..blank(ip())
             }
         );
         assert_eq!(
@@ -419,8 +506,81 @@ mod tests {
                 abuser: Some(true),
                 risk: Some(25),
                 grade: Grade::D,
+                ..blank(ip())
             }
         );
+    }
+
+    #[test]
+    fn reads_the_documented_clean_ip_answer() {
+        assert_eq!(
+            read(Service::CleanIp, 200, CLEAN_IP).unwrap(),
+            IpReport {
+                ip: ip(),
+                asn: Some(15169),
+                org: Some("Google LLC".into()),
+                country: Some("United States".into()),
+                city: Some("Mountain View".into()),
+                usage: Some("Datacenter IP".into()),
+                datacenter: Some(true),
+                vpn: Some(false),
+                proxy: Some(false),
+                tor: Some(false),
+                abuser: Some(true),
+                findings: vec!["threat intelligence".into(), "187 abuse reports".into()],
+                risk: None,
+                purity: Some(71),
+                // Given by the service; the table would say `D`.
+                grade: Grade::B,
+            }
+        );
+    }
+
+    #[test]
+    fn clean_ip_free_plan_answer() {
+        let body = r#"{"ok": true, "location": {"country_code": "FR"}, "asn": {"number": 12322, "name": "Free SAS"},
+            "ip_type": {"usage": "residential"}, "score": {"value": 97, "grade": "A+"},
+            "risk": {"proxy": false, "vpn": null, "tor": false}}"#;
+        let report = read(Service::CleanIp, 200, body).unwrap();
+        assert_eq!((report.country.as_deref(), report.city.as_deref()), (Some("FR"), None));
+        assert_eq!((report.usage.as_deref(), report.datacenter), (Some("residential"), Some(false)));
+        assert_eq!((report.proxy, report.vpn, report.tor, report.abuser), (Some(false), None, Some(false), None));
+        assert_eq!((report.findings.len(), report.purity, report.grade), (0, Some(97), Grade::APlus));
+    }
+
+    #[test]
+    fn clean_ip_findings_in_words() {
+        let findings = |risk: &str| {
+            let report = read(Service::CleanIp, 200, &format!(r#"{{"ok": true, "risk": {risk}}}"#)).unwrap();
+            (report.findings.join(", "), report.abuser)
+        };
+        let all = r#"{"relay": true, "residential_proxy": true, "crawler": true, "threat_intel": true,
+            "compromised": true, "abuse_reports": 1, "blacklists": 2, "range_blacklisted": true}"#;
+        let words = "relay, residential proxy, crawler, threat intelligence, compromised device, 1 abuse report, \
+                     on 2 blocklists, blocklisted range";
+        assert_eq!(findings(all), (words.into(), Some(true)));
+        let none = r#"{"relay": false, "threat_intel": false, "abuse_reports": 0, "blacklists": 0}"#;
+        assert_eq!(findings(none), (String::new(), Some(false)));
+        let unknown = r#"{"relay": null, "threat_intel": null, "abuse_reports": null, "blacklists": "many"}"#;
+        assert_eq!(findings(unknown), (String::new(), None));
+    }
+
+    #[test]
+    fn clean_ip_without_a_usable_grade() {
+        let read = |fields: &str| read(Service::CleanIp, 200, &format!(r#"{{"ok": true, {fields}}}"#)).unwrap();
+        for score in [r#"{"value": 40}"#, r#"{"value": 40, "grade": "S"}"#, r#"{"value": 40, "grade": 5}"#] {
+            let graded =
+                |rest: &str| read(&format!(r#""score": {score}, "ip_type": {{"usage": "mobile"}}{rest}"#)).grade;
+            assert_eq!(graded(""), Grade::A);
+            assert_eq!(graded(r#", "risk": {"residential_proxy": true}"#), Grade::C);
+            assert_eq!(graded(r#", "risk": {"abuse_reports": 3}"#), Grade::D);
+        }
+        // An answer that says nothing is not a verdict, a score alone is one.
+        let empty = read(r#""ip_type": {"usage": "unknown", "usage_label": "Unknown"}, "risk": {"proxy": null}"#);
+        assert_eq!(empty, blank(ip()));
+        assert!(!empty.has_signals());
+        assert!(read(r#""score": {"value": 40}"#).has_signals());
+        assert!(read(r#""risk": {"relay": true}"#).has_signals());
     }
 
     #[test]
@@ -477,6 +637,16 @@ mod tests {
             fail(Service::IpQualityScore, 200, body),
             "ipqualityscore: request rejected (service response: You have insufficient credits to make this query.)"
         );
+        let body = r#"{"ok": false, "error": "Invalid API key.", "code": "invalid_api_key"}"#;
+        assert_eq!(
+            fail(Service::CleanIp, 401, body),
+            "cleanip.io: access denied, check the API key (service response: Invalid API key.)"
+        );
+        let body = r#"{"ok": false, "error": "Daily quota used up.", "code": "ip_quota_daily"}"#;
+        assert_eq!(
+            fail(Service::CleanIp, 429, body),
+            "cleanip.io: request limit used up (service response: Daily quota used up.)"
+        );
         assert_eq!(fail(Service::IpapiIs, 502, "<html>"), "ipapi.is: the service answered HTTP 502");
         for service in ALL {
             assert!(matches!(read(service, 200, "[1]"), Err(CheckError::Body(_))));
@@ -494,7 +664,9 @@ mod tests {
                     (403, format!(r#"{{"error": "bad key {said}", "message": "bad key {said}"}}"#)),
                     (
                         200,
-                        format!(r#"{{"error": "{said}", "message": "{said}", "status": "denied", "success": false}}"#),
+                        format!(
+                            r#"{{"error": "{said}", "message": "{said}", "status": "denied", "success": false, "ok": false}}"#
+                        ),
                     ),
                     (200, format!("bad key {said}")),
                 ] {
@@ -520,6 +692,7 @@ mod tests {
                 "GET /api/json/ip?ip=107.174.138.172 HTTP/1.1",
                 Some("ipqs-key: "),
             ),
+            (Service::CleanIp, CLEAN_IP, "GET /api/v2/107.174.138.172 HTTP/1.1", Some("x-api-key: ")),
         ] {
             let origin = origin(answer("200 OK", body)).await;
             let proxy = proxy(origin.addr, Duration::ZERO).await;
@@ -541,9 +714,11 @@ mod tests {
         let proxy = ProxyEndpoint::parse("127.0.0.1:1").unwrap();
         assert!(matches!(reputation(&proxy, Provider::None, None, ip(), LIMIT).await, Ok(None)));
         let blank = Secret::new(" \n");
-        for key in [None, Some(&blank)] {
-            let e = reputation(&proxy, Provider::IpQualityScore, key, ip(), LIMIT).await.unwrap_err();
-            assert!(matches!(e, CheckError::Http(text) if text.contains("an API key is needed")));
+        for provider in [Provider::IpQualityScore, Provider::CleanIp] {
+            for key in [None, Some(&blank)] {
+                let e = reputation(&proxy, provider, key, ip(), LIMIT).await.unwrap_err();
+                assert!(matches!(e, CheckError::Http(text) if text.contains("an API key is needed")));
+            }
         }
     }
 
