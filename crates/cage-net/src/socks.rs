@@ -58,7 +58,7 @@ async fn handshake(proxy: &ProxyEndpoint, target: &Target) -> Result<TcpStream, 
         Host::V6(ip) => TcpStream::connect((*ip, port)).await,
     };
     let mut s = tcp.map_err(SocksError::Connect)?;
-    s.set_nodelay(true)?;
+    crate::tune(&s);
 
     const NO_AUTH: u8 = 0x00;
     const USER_PASS: u8 = 0x02;

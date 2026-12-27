@@ -119,7 +119,7 @@ impl Direct {
             .await
             .map_err(|_| DirectError::Timeout(limit))?
             .map_err(DirectError::Connect)?;
-        stream.set_nodelay(true).map_err(DirectError::Connect)?;
+        crate::tune(&stream);
         Ok(stream)
     }
 }

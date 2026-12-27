@@ -2,17 +2,21 @@
 
 use std::{
     io,
-    pin::Pin,
+    pin::{Pin, pin},
     sync::{
         Arc,
         atomic::{AtomicU64, Ordering::Relaxed},
     },
     task::{Context, Poll, ready},
-    time::Instant,
+    time::{Duration, Instant},
 };
 
 use cage_core::{Target, routing::Decision};
-use tokio::io::{AsyncRead, AsyncReadExt, AsyncWrite, AsyncWriteExt, ReadBuf, split};
+use futures_util::future::{Either, select};
+use tokio::{
+    io::{AsyncRead, AsyncReadExt, AsyncWrite, AsyncWriteExt, ReadBuf, split},
+    time::timeout,
+};
 
 use crate::{
     direct::io_text,
@@ -20,11 +24,21 @@ use crate::{
 };
 
 const BUFFER: usize = 64 * 1024;
+/// Once one side has finished, the other may stay silent for this long. Without
+/// a limit a server that ignores the end of the stream would hold its place
+/// until the end of the session.
+const HALF_CLOSED_IDLE: Duration = Duration::from_secs(600);
 
 #[derive(Default)]
 struct Counters {
     up: AtomicU64,
     down: AtomicU64,
+}
+
+impl Counters {
+    fn total(&self) -> u64 {
+        self.up.load(Relaxed) + self.down.load(Relaxed)
+    }
 }
 
 /// Log records of one request. The final one is written on drop, so it appears
@@ -147,14 +161,37 @@ where
 {
     let (client_rx, client_tx) = split(client);
     let (server_rx, server_tx) = split(server);
-    let Err(e) = tokio::try_join!(pump(client_rx, server_tx), pump(server_rx, client_tx)) else { return };
+    let (up, down) = (pin!(pump(client_rx, server_tx)), pin!(pump(server_rx, client_tx)));
+    let result = match select(up, down).await {
+        Either::Left((Ok(()), rest)) => drain(rest, &flow.counters, HALF_CLOSED_IDLE).await,
+        Either::Right((Ok(()), rest)) => drain(rest, &flow.counters, HALF_CLOSED_IDLE).await,
+        Either::Left((failed, _)) | Either::Right((failed, _)) => failed,
+    };
+    let Err(e) = result else { return };
 
     use io::ErrorKind::{BrokenPipe, ConnectionAborted, ConnectionReset, NotConnected};
     let reset = matches!(e.kind(), BrokenPipe | ConnectionAborted | ConnectionReset | NotConnected);
-    let exchanged = flow.counters.up.load(Relaxed) + flow.counters.down.load(Relaxed) > 0;
+    let exchanged = flow.counters.total() > 0;
     // Many programs drop a connection they no longer need with a reset.
     if !(reset && exchanged) {
         flow.fail(io_text(&e));
+    }
+}
+
+/// Finishes the remaining direction of a half-closed tunnel as long as bytes
+/// keep coming.
+async fn drain(
+    mut rest: impl Future<Output = io::Result<()>> + Unpin,
+    counters: &Counters,
+    idle: Duration,
+) -> io::Result<()> {
+    loop {
+        let before = counters.total();
+        match timeout(idle, &mut rest).await {
+            Ok(result) => return result,
+            Err(_) if counters.total() == before => return Ok(()),
+            Err(_) => {}
+        }
     }
 }
 
@@ -172,5 +209,30 @@ async fn pump(mut from: impl AsyncRead + Unpin, mut to: impl AsyncWrite + Unpin)
         if n == 0 || sent.is_err() {
             return Ok(());
         }
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[tokio::test(start_paused = true)]
+    async fn a_silent_half_closed_tunnel_ends() {
+        let counters = Counters::default();
+        let idle = Duration::from_secs(10);
+        let began = tokio::time::Instant::now();
+        drain(pin!(std::future::pending()), &counters, idle).await.unwrap();
+        assert_eq!(began.elapsed(), idle);
+
+        // Traffic every 6 seconds keeps it open until the transfer is over.
+        let transfer = async {
+            for _ in 0..10 {
+                tokio::time::sleep(Duration::from_secs(6)).await;
+                counters.down.fetch_add(1, Relaxed);
+            }
+            Ok(())
+        };
+        drain(pin!(transfer), &counters, idle).await.unwrap();
+        assert_eq!(counters.total(), 10);
     }
 }

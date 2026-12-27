@@ -110,7 +110,7 @@ async fn serve(mut client: TcpStream, shared: Arc<(Gate, Server)>) {
     let (gate, server) = &*shared;
     match gate::authenticate(&mut client, &gate.token).await {
         Ok(()) => {
-            let _ = client.set_nodelay(true);
+            crate::tune(&client);
             server.serve(client).await;
         }
         Err(e) => gate.log_rejected(&e, server),
