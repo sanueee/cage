@@ -1,14 +1,19 @@
 //! Host-side checks of the upstream proxies: liveness, latency, external IP
 //! and optional IP reputation. Pure Rust and TLS, no external `curl`.
 
+mod http;
 mod pool;
 mod reputation;
+#[cfg(test)]
+mod testing;
 
 use std::{net::IpAddr, time::Duration};
 
-use cage_core::{ProxyEndpoint, Secret, config::Provider};
 use cage_net::socks::SocksError;
 use url::Url;
+
+pub use pool::{check_one, check_pool, external_ip};
+pub use reputation::reputation;
 
 #[derive(Debug, Clone)]
 pub struct CheckOptions {
@@ -45,26 +50,6 @@ pub struct Liveness {
     pub latency: Result<Duration, CheckError>,
 }
 
-/// Checks every proxy in parallel. `on_result` is called as results arrive;
-/// the returned list has live proxies first, fastest at the top.
-pub async fn check_pool(
-    _proxies: &[ProxyEndpoint],
-    _opts: &CheckOptions,
-    _on_result: impl FnMut(&Liveness),
-) -> Vec<Liveness> {
-    todo!()
-}
-
-/// Latency of a single proxy.
-pub async fn check_one(_proxy: &ProxyEndpoint, _opts: &CheckOptions) -> Result<Duration, CheckError> {
-    todo!()
-}
-
-/// External IP as seen through the proxy.
-pub async fn external_ip(_proxy: &ProxyEndpoint, _opts: &CheckOptions) -> Result<IpAddr, CheckError> {
-    todo!()
-}
-
 #[derive(Debug, Clone, Copy, PartialEq, Eq, PartialOrd, Ord)]
 pub enum Grade {
     A,
@@ -92,15 +77,30 @@ pub struct IpReport {
     pub grade: Grade,
 }
 
-/// Asks the provider about `ip`. The request itself travels through `proxy`,
-/// so the provider never sees the user's own address next to it. Returns
-/// `Ok(None)` for [`Provider::None`]. Errors never contain the key.
-pub async fn reputation(
-    _proxy: &ProxyEndpoint,
-    _provider: Provider,
-    _key: Option<&Secret>,
-    _ip: IpAddr,
-    _timeout: Duration,
-) -> Result<Option<IpReport>, CheckError> {
-    todo!()
+impl IpReport {
+    /// `false` when the provider said nothing the grade depends on. The grade
+    /// is then the neutral `B` and is not a verdict about the address.
+    pub fn has_signals(&self) -> bool {
+        self.risk.is_some()
+            || [self.datacenter, self.vpn, self.proxy, self.tor, self.abuser].iter().any(Option::is_some)
+    }
+}
+
+/// Makes text from an untrusted server safe to print: one line, at most `max`
+/// characters, no control characters and no invisible ones that reorder text.
+fn clean(raw: &str, max: usize) -> String {
+    let invisible = |c: char| {
+        c.is_control()
+            || matches!(c, '\u{200b}'..='\u{200f}' | '\u{202a}'..='\u{202e}' | '\u{2060}'..='\u{206f}' | '\u{feff}')
+    };
+    let words: Vec<String> = raw
+        .split_whitespace()
+        .map(|word| word.chars().filter(|c| !invisible(*c)).collect::<String>())
+        .filter(|word| !word.is_empty())
+        .collect();
+    let line = words.join(" ");
+    match line.char_indices().nth(max) {
+        Some((cut, _)) => format!("{}...", &line[..cut]),
+        None => line,
+    }
 }
