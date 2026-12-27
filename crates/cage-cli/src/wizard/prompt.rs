@@ -1,0 +1,275 @@
+//! Thin layer over `inquire`: Russian hints, lines that fit the terminal, Esc
+//! as "one level up" and Ctrl+C as "leave the command".
+
+use std::{fmt, io::Write};
+
+use cage_core::Secret;
+use inquire::{
+    Autocomplete, Confirm, CustomUserError, InquireError, MultiSelect, Password, PasswordDisplayMode, Select, Text,
+    autocompletion::Replacement, error::InquireResult, validator::Validation,
+};
+
+use super::{
+    paths,
+    text::{fit, pad, split_list, wrap},
+};
+use crate::ui;
+
+/// Ctrl+C. Travels up as an error so that no editor can mistake it for an
+/// answer; the command turns it into "nothing was saved".
+#[derive(Debug)]
+pub struct Interrupted;
+
+impl fmt::Display for Interrupted {
+    fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
+        f.write_str("прервано")
+    }
+}
+
+impl std::error::Error for Interrupted {}
+
+/// `None` means Esc.
+fn ask<T>(result: InquireResult<T>) -> anyhow::Result<Option<T>> {
+    match result {
+        Err(InquireError::OperationInterrupted) => Err(Interrupted.into()),
+        other => ui::answered(other),
+    }
+}
+
+/// Columns available for text: long lines are hard to read even on a wide
+/// terminal.
+pub fn width() -> usize {
+    crossterm::terminal::size().map_or(80, |(w, _)| usize::from(w)).clamp(30, 100)
+}
+
+fn page_size() -> usize {
+    crossterm::terminal::size().map_or(24, |(_, h)| usize::from(h)).saturating_sub(6).clamp(4, 20)
+}
+
+/// Explanation printed between prompts.
+pub fn say(text: &str) {
+    let _ = writeln!(anstream::stdout(), "{}", wrap(text, width()));
+}
+
+/// Help is shown in brackets, which take two columns.
+fn hint(text: &str) -> String {
+    wrap(text, width() - 2)
+}
+
+fn invalid(message: &str) -> Validation {
+    // The error is prefixed with `# `.
+    Validation::Invalid(wrap(message, width() - 2).into())
+}
+
+pub fn confirm(question: &str, default: bool) -> anyhow::Result<Option<bool>> {
+    let prompt = Confirm {
+        parser: &|s| match s.trim().to_lowercase().as_str() {
+            "д" | "да" | "y" | "yes" => Ok(true),
+            "н" | "нет" | "n" | "no" => Ok(false),
+            _ => Err(()),
+        },
+        formatter: &|v| if v { "да".into() } else { "нет".into() },
+        default_value_formatter: &|v| if v { "Да/нет".into() } else { "да/Нет".into() },
+        error_message: "ответь да или нет (можно y или n)".into(),
+        ..Confirm::new(question)
+    };
+    ask(prompt.with_default(default).prompt())
+}
+
+/// A menu entry: `name` is aligned and echoed as the answer, `about` explains.
+pub struct Choice<T> {
+    value: T,
+    name: String,
+    line: String,
+}
+
+impl<T> fmt::Display for Choice<T> {
+    fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
+        f.write_str(&self.line)
+    }
+}
+
+/// Aligns the names and cuts every line to one row: a wrapped option would
+/// look like two options.
+fn layout<T>(options: Vec<(T, String, String)>, prefix: usize) -> Vec<Choice<T>> {
+    use unicode_width::UnicodeWidthStr;
+    let column = options.iter().filter(|o| !o.2.is_empty()).map(|o| o.1.width()).max().unwrap_or(0) + 2;
+    let room = width() - prefix;
+    options
+        .into_iter()
+        .map(|(value, name, about)| {
+            let line = if about.is_empty() { name.clone() } else { pad(&name, column) + &about };
+            Choice { value, name, line: fit(&line, room) }
+        })
+        .collect()
+}
+
+pub fn choose<T>(question: &str, options: Vec<(T, String, String)>, start: usize) -> anyhow::Result<Option<T>> {
+    let options = layout(options, 2);
+    let start = start.min(options.len().saturating_sub(1));
+    let help = hint("стрелки двигают, Enter выбирает, Esc назад");
+    let prompt = Select::new(question, options)
+        .with_starting_cursor(start)
+        .with_page_size(page_size())
+        .without_filtering()
+        .with_formatter(&|o| o.value.name.clone())
+        .with_help_message(&help);
+    Ok(ask(prompt.prompt())?.map(|c| c.value))
+}
+
+/// Returns the indices of the checked options.
+pub fn choose_many(
+    question: &str,
+    options: Vec<(String, String)>,
+    checked: &[usize],
+) -> anyhow::Result<Option<Vec<usize>>> {
+    let options = options.into_iter().enumerate().map(|(i, (name, about))| (i, name, about)).collect();
+    let help = hint("пробел отмечает, Enter подтверждает, Esc назад");
+    let prompt = MultiSelect::new(question, layout(options, 6))
+        .with_default(checked)
+        .with_page_size(page_size())
+        .without_filtering()
+        .with_formatter(&|all| {
+            if all.is_empty() {
+                "ничего".into()
+            } else {
+                all.iter().map(|o| &*o.value.name).collect::<Vec<_>>().join(", ")
+            }
+        })
+        .with_help_message(&help);
+    Ok(ask(prompt.prompt())?.map(|all| all.into_iter().map(|c| c.value).collect()))
+}
+
+/// One line of text, trimmed. `check` explains what is wrong with it.
+pub fn text(
+    question: &str,
+    initial: &str,
+    help: &str,
+    check: impl Fn(&str) -> Result<(), String> + Clone,
+) -> anyhow::Result<Option<String>> {
+    let help = hint(help);
+    let prompt = Text::new(question).with_initial_value(initial).with_validator(validator(check));
+    let prompt = if help.is_empty() { prompt } else { prompt.with_help_message(&help) };
+    Ok(ask(prompt.prompt())?.map(|s| s.trim().to_owned()))
+}
+
+/// Like [`text`] with completion of real host paths.
+pub fn path(
+    question: &str,
+    initial: &str,
+    files: bool,
+    check: impl Fn(&str) -> Result<(), String> + Clone,
+) -> anyhow::Result<Option<String>> {
+    let help = hint("Tab дополняет, стрелки выбирают из списка, ~ это домашняя папка, Esc назад");
+    let prompt = Text::new(question)
+        .with_initial_value(initial)
+        .with_validator(validator(check))
+        .with_autocomplete(PathCompleter { files })
+        .with_help_message(&help);
+    Ok(ask(prompt.prompt())?.map(|s| s.trim().to_owned()))
+}
+
+fn validator(
+    check: impl Fn(&str) -> Result<(), String> + Clone,
+) -> impl Fn(&str) -> Result<Validation, CustomUserError> + Clone {
+    move |s| Ok(check(s.trim()).map_or_else(|why| invalid(&why), |()| Validation::Valid))
+}
+
+#[derive(Clone)]
+struct PathCompleter {
+    files: bool,
+}
+
+impl Autocomplete for PathCompleter {
+    fn get_suggestions(&mut self, input: &str) -> Result<Vec<String>, CustomUserError> {
+        Ok(paths::suggest(input, self.files))
+    }
+
+    fn get_completion(&mut self, input: &str, picked: Option<String>) -> Result<Replacement, CustomUserError> {
+        Ok(picked.or_else(|| paths::complete(input, &paths::suggest(input, self.files))))
+    }
+}
+
+/// Masked input; the answer is never echoed.
+pub fn secret(question: &str, help: &str) -> anyhow::Result<Option<Secret>> {
+    let help = hint(help);
+    let prompt = Password::new(question)
+        .without_confirmation()
+        .with_display_mode(PasswordDisplayMode::Masked)
+        .with_formatter(&|s| if s.is_empty() { "пусто".into() } else { "принято".into() })
+        .with_help_message(&help);
+    Ok(ask(prompt.prompt())?.map(Secret::new))
+}
+
+pub enum ListPick {
+    Item(usize),
+    Add,
+    Done,
+}
+
+/// Menu over an editable list.
+pub fn list_menu(question: &str, lines: &[String], add: &str) -> anyhow::Result<Option<ListPick>> {
+    let mut options: Vec<_> =
+        lines.iter().enumerate().map(|(i, l)| (ListPick::Item(i), l.clone(), String::new())).collect();
+    options.push((ListPick::Add, add.into(), String::new()));
+    options.push((ListPick::Done, "Готово".into(), String::new()));
+    // The likely next step: fill an empty list, leave a filled one.
+    let start = if lines.is_empty() { 0 } else { options.len() - 1 };
+    choose(question, options, start)
+}
+
+#[derive(Clone, Copy, PartialEq, Eq)]
+pub enum ItemAction {
+    Edit,
+    Remove,
+}
+
+pub fn item_action(name: &str) -> anyhow::Result<Option<ItemAction>> {
+    let options = vec![
+        (Some(ItemAction::Edit), "Изменить".into(), String::new()),
+        (Some(ItemAction::Remove), "Удалить".into(), String::new()),
+        (None, "Назад".into(), String::new()),
+    ];
+    Ok(choose(&fit(name, width().saturating_sub(4)), options, 0)?.flatten())
+}
+
+/// Add, edit and remove short values. `check` sees the whole new list, so it
+/// can also report conflicts with other settings. `false` means Esc.
+pub fn edit_list(
+    question: &str,
+    items: &mut Vec<String>,
+    help: &str,
+    check: impl Fn(&[String]) -> Result<(), String> + Clone,
+) -> anyhow::Result<bool> {
+    while let Some(pick) = list_menu(question, items, "Добавить")? {
+        match pick {
+            ListPick::Done => return Ok(true),
+            ListPick::Add => {
+                let with = |input: &str| {
+                    let mut all = items.clone();
+                    all.extend(split_list(input).into_iter().filter(|new| !items.contains(new)));
+                    all
+                };
+                let help = format!("{help}. Можно несколько через пробел или запятую");
+                if let Some(input) = text("Добавить:", "", &help, |s| check(&with(s)))? {
+                    *items = with(&input);
+                }
+            }
+            ListPick::Item(i) => match item_action(&items[i])? {
+                Some(ItemAction::Edit) => {
+                    let with = |input: &str| {
+                        let mut all = items.clone();
+                        all[i] = input.to_owned();
+                        all
+                    };
+                    if let Some(input) = text("Новое значение:", &items[i], help, |s| check(&with(s)))? {
+                        *items = with(&input);
+                    }
+                }
+                Some(ItemAction::Remove) => drop(items.remove(i)),
+                None => {}
+            },
+        }
+    }
+    Ok(false)
+}
