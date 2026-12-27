@@ -7,7 +7,7 @@ use cage_core::{
     Config, Paths, SecretRef,
     config::Mount,
     paths::{expand_home, home_dir},
-    validate::{self, Issue, Severity, check_container_path},
+    validate::{self, Issue, Severity},
 };
 
 /// Directories (or everything, for a file prompt) that continue the typed
@@ -165,11 +165,6 @@ pub fn rename_user(cfg: &mut Config, user: &str) {
     for m in &mut cfg.mounts {
         m.container = moved(&m.container);
     }
-}
-
-/// An empty start folder means the home directory.
-pub fn check_workdir(path: &str) -> Result<(), String> {
-    if path.trim().is_empty() { Ok(()) } else { check_container_path(path.trim()).map(drop).map_err(Into::into) }
 }
 
 #[cfg(test)]

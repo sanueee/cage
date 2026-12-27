@@ -9,14 +9,13 @@ use cage_core::{
 use crate::{
     ui,
     wizard::{
-        Wizard,
         presets::{AGENTS, extra_npm, set_extra_npm},
         prompt,
         text::{reject, split_list},
     },
 };
 
-pub fn edit(cfg: &mut Config, _: &mut Wizard) -> anyhow::Result<bool> {
+pub fn edit(cfg: &mut Config) -> anyhow::Result<bool> {
     let mut draft = cfg.clone();
 
     let options = Module::ALL.iter().map(|m| (m.name().into(), m.summary().into())).collect();

@@ -233,11 +233,21 @@ pub fn item_action(name: &str) -> anyhow::Result<Option<ItemAction>> {
     Ok(choose(&fit(name, width().saturating_sub(4)), options, 0)?.flatten())
 }
 
+/// How one answer turns into list items.
+#[derive(Clone, Copy, PartialEq)]
+pub enum Entry {
+    /// Separated by spaces or commas, without duplicates.
+    Words,
+    /// A pasted text gives one item per line.
+    Lines,
+}
+
 /// Add, edit and remove short values. `check` sees the whole new list, so it
 /// can also report conflicts with other settings. `false` means Esc.
 pub fn edit_list(
     question: &str,
     items: &mut Vec<String>,
+    entry: Entry,
     help: &str,
     check: impl Fn(&[String]) -> Result<(), String> + Clone,
 ) -> anyhow::Result<bool> {
@@ -247,10 +257,18 @@ pub fn edit_list(
             ListPick::Add => {
                 let with = |input: &str| {
                     let mut all = items.clone();
-                    all.extend(split_list(input).into_iter().filter(|new| !items.contains(new)));
+                    match entry {
+                        Entry::Words => all.extend(split_list(input).into_iter().filter(|new| !items.contains(new))),
+                        Entry::Lines => all.extend(input.lines().map(str::to_owned)),
+                    }
                     all
                 };
-                let help = format!("{help}. Можно несколько через пробел или запятую");
+                let several = if entry == Entry::Words {
+                    ". Можно несколько через пробел или запятую"
+                } else {
+                    ""
+                };
+                let help = format!("{help}{several}");
                 if let Some(input) = text("Добавить:", "", &help, |s| check(&with(s)))? {
                     *items = with(&input);
                 }

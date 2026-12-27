@@ -5,9 +5,8 @@ use cage_core::{Config, Route, Router, config::Routing};
 use crate::{
     ui,
     wizard::{
-        Wizard,
         presets::{apply_template, templates_for},
-        prompt,
+        prompt::{self, Entry},
         summary::route_name,
         text::plural,
     },
@@ -25,14 +24,14 @@ enum Item {
 
 /// Guided order for a new profile: the policy, ready-made exceptions, then the
 /// same menu as in `configure`.
-pub fn first_run(cfg: &mut Config, wiz: &mut Wizard) -> anyhow::Result<bool> {
+pub fn first_run(cfg: &mut Config) -> anyhow::Result<bool> {
     if !cfg.proxy.source.is_none() && !(ask_default(&mut cfg.routing)? && ask_templates(&mut cfg.routing)?) {
         return Ok(false);
     }
-    edit(cfg, wiz)
+    edit(cfg)
 }
 
-pub fn edit(cfg: &mut Config, _: &mut Wizard) -> anyhow::Result<bool> {
+pub fn edit(cfg: &mut Config) -> anyhow::Result<bool> {
     if cfg.proxy.source.is_none() {
         prompt::say("Прокси не задан, поэтому весь трафик идёт напрямую и выбирать не из чего.");
         return Ok(true);
@@ -107,7 +106,7 @@ fn edit_rules(routing: &mut Routing, route: Route) -> anyhow::Result<()> {
     };
     let help = "example.com это только он сам, *.example.com это все поддомены без него";
     let check = |rules: &[String]| Router::new(&with(rules)).map(drop).map_err(|e| e.to_string());
-    prompt::edit_list(question, &mut rules, help, check)?;
+    prompt::edit_list(question, &mut rules, Entry::Words, help, check)?;
     *routing = with(&rules);
     Ok(())
 }
