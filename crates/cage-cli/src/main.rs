@@ -7,6 +7,7 @@ mod preflight;
 mod session;
 mod signals;
 mod ui;
+mod wizard;
 
 use std::process::ExitCode;
 
