@@ -1,0 +1,13 @@
+version = 1
+
+[environment]
+modules = ["git", "gh", "node", "python", "rust", "go", "chromium", "pdf"]
+apt = ["jq"]
+pip = ["requests"]
+npm = ["prettier"]
+
+[routing]
+default = "direct"
+
+[resources]
+cpus = 1.0

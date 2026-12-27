@@ -1,0 +1,38 @@
+version = 1
+
+[environment]
+modules = ["git", "gh"]
+dockerfile = """
+RUN printf '#!/bin/sh\\necho agent ran with "$@"\\n' > /usr/local/bin/fake-agent && chmod 755 /usr/local/bin/fake-agent
+"""
+
+[[mounts]]
+host = "@WORK@/rw"
+container = "/rw"
+mode = "rw"
+
+[[mounts]]
+host = "@WORK@/ro"
+container = "/ro"
+
+[routing]
+default = "proxy"
+direct = ["example.com"]
+
+[network]
+bind = "@BIND@"
+
+[proxy]
+source = "file:@WORK@/proxies.txt"
+
+[resources]
+memory = "1g"
+cpus = 1.0
+
+[git]
+per_repo_tokens = true
+
+[[agents]]
+command = "fake-agent"
+mode = "block"
+alias = "fa"

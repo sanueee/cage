@@ -1,0 +1,32 @@
+#!/bin/bash
+# Замена xclip: отдаёт изображение из буфера обмена хоста. Текст и запись
+# в буфер не поддерживаются намеренно.
+set -u
+
+refuse() {
+    echo 'xclip: в cage доступно только чтение изображения: xclip -selection clipboard -t image/png -o' >&2
+    exit 1
+}
+fetch() {
+    # -q: a curlrc in the home directory must not change the request.
+    curl -q --silent --fail --noproxy '*' --max-time 60 "http://gate:18081/$1" && return
+    echo 'xclip: в буфере обмена хоста нет изображения или мост недоступен' >&2
+    exit 1
+}
+
+selection='' target='' out=''
+while (($#)); do
+    case $1 in
+        -selection | -sel) selection=${2-}; shift ;;
+        -target | -t) target=${2-}; shift ;;
+        -out | -o) out=1 ;;
+        *) refuse ;;
+    esac
+    shift
+done
+
+case $out:$selection:$target in
+    1:c*:TARGETS) fetch targets ;;
+    1:c*:image/png) fetch png ;;
+    *) refuse ;;
+esac

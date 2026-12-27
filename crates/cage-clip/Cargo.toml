@@ -1,0 +1,35 @@
+[package]
+name = "cage-clip"
+description = "Read-only, image-only clipboard bridge for cage"
+version.workspace = true
+edition.workspace = true
+rust-version.workspace = true
+license.workspace = true
+repository.workspace = true
+
+[dependencies]
+bytes.workspace = true
+cage-net.workspace = true
+http-body-util.workspace = true
+hyper.workspace = true
+hyper-util.workspace = true
+thiserror.workspace = true
+tokio.workspace = true
+
+[target.'cfg(any(target_os = "macos", windows))'.dependencies]
+arboard.workspace = true
+png.workspace = true
+
+[target.'cfg(target_os = "macos")'.dependencies]
+objc2.workspace = true
+objc2-app-kit.workspace = true
+objc2-foundation.workspace = true
+
+[target.'cfg(windows)'.dependencies]
+clipboard-win.workspace = true
+
+[dev-dependencies]
+png.workspace = true
+
+[lints]
+workspace = true
