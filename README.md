@@ -89,6 +89,7 @@ On start `cage` checks the last proxy, shows the external IP and warns you if it
 
 | Command | What it does |
 |---|---|
+| `cage` | shows the profiles on this computer, what to do next and the list of commands |
 | `cage init` | creates a profile with the wizard |
 | `cage configure` | changes any section of the profile through a menu |
 | `cage build` | generates the Dockerfile and compose.yaml and builds the image. `--no-cache`: from scratch, `--dry-run`: files only |

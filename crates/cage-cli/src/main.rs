@@ -18,13 +18,13 @@ use clap::{Args, CommandFactory, FromArgMatches, Parser, Subcommand};
 
 #[derive(Parser)]
 #[command(name = "cage", version, about = "Isolated Linux sandbox for CLI tools and AI agents")]
-#[command(propagate_version = true, arg_required_else_help = true)]
+#[command(propagate_version = true)]
 struct Cli {
     /// Configuration profile (default: the one chosen with `cage profile use`)
     #[arg(short, long, global = true, value_name = "NAME")]
     profile: Option<ProfileName>,
     #[command(subcommand)]
-    command: Command,
+    command: Option<Command>,
 }
 
 #[derive(Subcommand)]
@@ -166,14 +166,15 @@ async fn run(cli: Cli) -> anyhow::Result<ExitCode> {
     };
     let app = App { paths, profile };
     match cli.command {
-        Command::Init(a) => commands::init::run(&app, a).await,
-        Command::Configure => commands::configure::run(&app).await,
-        Command::Build(a) => commands::build::run(&app, a).await,
-        Command::Start(a) => commands::start::run(&app, a).await,
-        Command::Attach(a) => commands::attach::run(&app, a).await,
-        Command::Logs(a) => commands::logs::run(&app, a).await,
-        Command::Doctor => commands::doctor::run(&app).await,
-        Command::Profile(c) => commands::profile::run(&app, c).await,
+        None => commands::welcome::run(&app),
+        Some(Command::Init(a)) => commands::init::run(&app, a).await,
+        Some(Command::Configure) => commands::configure::run(&app).await,
+        Some(Command::Build(a)) => commands::build::run(&app, a).await,
+        Some(Command::Start(a)) => commands::start::run(&app, a).await,
+        Some(Command::Attach(a)) => commands::attach::run(&app, a).await,
+        Some(Command::Logs(a)) => commands::logs::run(&app, a).await,
+        Some(Command::Doctor) => commands::doctor::run(&app).await,
+        Some(Command::Profile(c)) => commands::profile::run(&app, c).await,
     }
 }
 
@@ -184,5 +185,13 @@ mod tests {
     #[test]
     fn cli_definition_is_consistent() {
         Cli::command().debug_assert();
+    }
+
+    #[test]
+    fn only_the_top_level_works_without_a_command() {
+        for args in [&["cage"][..], &["cage", "--profile", "work"]] {
+            assert!(Cli::try_parse_from(args).unwrap().command.is_none(), "{args:?}");
+        }
+        assert!(Cli::try_parse_from(["cage", "profile"]).is_err());
     }
 }
