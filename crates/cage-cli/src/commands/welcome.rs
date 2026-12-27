@@ -98,7 +98,6 @@ fn next_steps(profiles: &[Row]) -> Vec<(&'static str, &'static str)> {
     vec![
         if profiles.len() > 1 { several } else { start },
         ("cage logs --live", "Watch connections and traffic from a second window"),
-        ("cage configure", "Change folders, tools, proxy or routes"),
     ]
 }
 
