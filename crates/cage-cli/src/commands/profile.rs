@@ -87,7 +87,7 @@ fn select(paths: &Paths, name: &ProfileName) -> anyhow::Result<ExitCode> {
     if !paths.profile_file(name).exists() {
         bail!("there is no profile `{name}`. To list the profiles: cage profile list");
     }
-    Settings { default_profile: Some(name.to_string()) }.save(paths)?;
+    Settings::update(paths, |s| s.default_profile = Some(name.to_string()))?;
     ui::ok(format!("profile {name} is now the default"));
     Ok(ExitCode::SUCCESS)
 }
@@ -195,7 +195,7 @@ async fn remove(app: &App) -> anyhow::Result<bool> {
         if let Some(next) = &next {
             ui::note(format!("the default profile is now {next}"));
         }
-        Settings { default_profile: next }.save(&app.paths)?;
+        Settings::update(&app.paths, |s| s.default_profile = next)?;
     }
     Ok(true)
 }

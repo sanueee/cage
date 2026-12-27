@@ -15,12 +15,25 @@ const fn fg(c: AnsiColor) -> Style {
     Style::new().fg_color(Some(Color::Ansi(c)))
 }
 
-pub const GOOD: Style = fg(AnsiColor::Green);
-pub const CAUTION: Style = fg(AnsiColor::Yellow);
-pub const BAD: Style = fg(AnsiColor::Red);
-pub const ACCENT: Style = fg(AnsiColor::Cyan);
 pub const DIM: Style = Style::new().dimmed();
 pub const BOLD: Style = Style::new().bold();
+
+/// Headings, keys to press, the proxy route.
+pub fn accent() -> Style {
+    fg(AnsiColor::Cyan)
+}
+
+pub fn good() -> Style {
+    fg(AnsiColor::Green)
+}
+
+pub fn caution() -> Style {
+    fg(AnsiColor::Yellow)
+}
+
+pub fn bad() -> Style {
+    fg(AnsiColor::Red)
+}
 
 pub fn paint(style: Style, text: impl Display) -> String {
     format!("{style}{text}{style:#}")
@@ -30,15 +43,15 @@ pub fn paint(style: Style, text: impl Display) -> String {
 // window is already closed, and that is exactly when the cleanup has to run.
 
 pub fn ok(msg: impl Display) {
-    let _ = writeln!(anstream::stdout(), "{} {msg}", paint(GOOD, "[ ok ]"));
+    let _ = writeln!(anstream::stdout(), "{} {msg}", paint(good(), "[ ok ]"));
 }
 
 pub fn warn(msg: impl Display) {
-    let _ = writeln!(anstream::stderr(), "{} {msg}", paint(CAUTION, "[warn]"));
+    let _ = writeln!(anstream::stderr(), "{} {msg}", paint(caution(), "[warn]"));
 }
 
 pub fn fail(msg: impl Display) {
-    let _ = writeln!(anstream::stderr(), "{} {msg}", paint(BAD, "[fail]"));
+    let _ = writeln!(anstream::stderr(), "{} {msg}", paint(bad(), "[fail]"));
 }
 
 /// Secondary information, aligned with the labelled lines.
@@ -47,12 +60,12 @@ pub fn note(msg: impl Display) {
 }
 
 pub fn title(msg: impl Display) {
-    let _ = writeln!(anstream::stdout(), "\n{}", paint(ACCENT.bold(), msg));
+    let _ = writeln!(anstream::stdout(), "\n{}", paint(accent().bold(), msg));
 }
 
 /// `2/7  Folders` heading of a wizard step with a one-line explanation.
 pub fn step(n: usize, total: usize, name: &str, hint: &str) {
-    let _ = writeln!(anstream::stdout(), "\n{}  {}", paint(ACCENT, format!("{n}/{total}")), paint(BOLD, name));
+    let _ = writeln!(anstream::stdout(), "\n{}  {}", paint(accent(), format!("{n}/{total}")), paint(BOLD, name));
     let _ = writeln!(anstream::stdout(), "{}", paint(DIM, hint));
 }
 

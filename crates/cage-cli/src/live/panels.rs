@@ -18,9 +18,22 @@ use super::{
 use crate::ui::bytes;
 
 pub const DIM: Style = Style::new().add_modifier(Modifier::DIM);
-pub const ACCENT: Style = Style::new().fg(Color::Cyan);
-pub const CAUTION: Style = Style::new().fg(Color::Yellow);
-pub const BAD: Style = Style::new().fg(Color::Red);
+
+pub fn accent() -> Style {
+    Style::new().fg(Color::Cyan)
+}
+
+pub fn good() -> Style {
+    Style::new().fg(Color::Green)
+}
+
+pub fn caution() -> Style {
+    Style::new().fg(Color::Yellow)
+}
+
+pub fn bad() -> Style {
+    Style::new().fg(Color::Red)
+}
 
 /// `[DIRECT]` and the gap after it.
 const ROUTE: usize = 10;
@@ -49,8 +62,8 @@ fn active(conns: &[&Conn], running: bool, now: DateTime<Utc>, width: usize) -> T
         let since = now - c.since;
         let age = match (c.open, since.num_minutes()) {
             (true, _) => Span::raw(text::right(&age(since), AGE)),
-            (false, 0) => Span::styled(text::right(&format!("waiting {}", age(since)), AGE), CAUTION),
-            (false, min) => Span::styled(text::right(&format!("waiting {min} min"), AGE), CAUTION),
+            (false, 0) => Span::styled(text::right(&format!("waiting {}", age(since)), AGE), caution()),
+            (false, min) => Span::styled(text::right(&format!("waiting {min} min"), AGE), caution()),
         };
         vec![Line::from(vec![Span::raw(text::fit(&c.target, name) + "  "), route(c.route), age])]
     };
@@ -81,7 +94,7 @@ fn hosts(hosts: &[&Host], totals: &Totals, width: usize) -> Table {
             spans.push(route(h.route));
         }
         spans.extend([
-            Span::styled("━".repeat(filled), ACCENT),
+            Span::styled("━".repeat(filled), accent()),
             Span::styled("─".repeat(bar - filled), DIM),
             Span::raw(format!(" {} ", text::right(&bytes(h.bytes), BYTES))),
             Span::styled(text::right(&percent, 4), DIM),
@@ -102,23 +115,23 @@ fn failures(failures: &[&Failure], clock: Clock, one_line: bool, width: usize) -
             let reason = width - TIME - ROUTE - name - 6 - 2;
             spans.push(Span::raw(text::fit(&f.target, name)));
             spans.push(Span::raw(text::right(&count, 6) + "  ").bold());
-            spans.push(Span::styled(text::cut(&f.reason, reason), BAD));
+            spans.push(Span::styled(text::cut(&f.reason, reason), bad()));
             return vec![Line::from(spans)];
         }
         let name = width.saturating_sub(TIME + ROUTE + 6);
         spans.push(Span::raw(text::fit(&f.target, name)));
         spans.push(Span::raw(text::right(&count, 6)).bold());
         let reason = text::cut(&f.reason, width.saturating_sub(TIME));
-        vec![Line::from(spans), Line::from(vec![Span::raw(" ".repeat(TIME)), Span::styled(reason, BAD)])]
+        vec![Line::from(spans), Line::from(vec![Span::raw(" ".repeat(TIME)), Span::styled(reason, bad())])]
     };
     Table { header: None, rows: failures.iter().map(row).collect(), empty: "There were no failures" }
 }
 
 fn route(route: Option<Route>) -> Span<'static> {
     match route {
-        Some(Route::Proxy) => Span::styled(text::fit("[PROXY]", ROUTE), ACCENT),
+        Some(Route::Proxy) => Span::styled(text::fit("[PROXY]", ROUTE), accent()),
         // Leaves with the address of the host, so it should catch the eye.
-        Some(Route::Direct) => Span::styled(text::fit("[DIRECT]", ROUTE), CAUTION),
+        Some(Route::Direct) => Span::styled(text::fit("[DIRECT]", ROUTE), caution()),
         None => Span::raw(" ".repeat(ROUTE)),
     }
 }

@@ -36,7 +36,7 @@ impl Drop for RawMode {
 /// `[r]` option, absent when there is nothing else to offer. There is no
 /// default answer: Enter alone never starts anything.
 pub fn ask(question: &str, yes: &str, next: Option<&str>, no: &str) -> io::Result<Answer> {
-    let key = |k: &str| ui::paint(ui::ACCENT, format!("[{k}]"));
+    let key = |k: &str| ui::paint(ui::accent(), format!("[{k}]"));
     let mut line = format!("\n{question}  {} {yes}", key("y"));
     if let Some(next) = next {
         line += &format!("  {} {next}", key("r"));

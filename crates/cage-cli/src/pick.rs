@@ -151,9 +151,9 @@ fn row(name: &str, value: impl std::fmt::Display) {
 
 fn latency_style(d: Duration) -> anstyle::Style {
     match d.as_millis() {
-        0..600 => ui::GOOD,
-        600..2000 => ui::CAUTION,
-        _ => ui::BAD,
+        0..600 => ui::good(),
+        600..2000 => ui::caution(),
+        _ => ui::bad(),
     }
 }
 
@@ -168,7 +168,7 @@ fn print_table(proxies: &[ProxyEndpoint], results: &[Liveness]) {
             }
             Err(e) => {
                 let why = ui::paint(ui::DIM, format!("{proxy}: {e}"));
-                anstream::println!("  {:>3}  {}  {why}", i + 1, ui::paint(ui::BAD, format!("{:>8}", "none")));
+                anstream::println!("  {:>3}  {}  {why}", i + 1, ui::paint(ui::bad(), format!("{:>8}", "none")));
             }
         }
     }
@@ -195,9 +195,9 @@ fn print_report(r: &IpReport) {
     let score = r.risk.map(|n| format!(" (risk score {n} of 100)")).unwrap_or_default();
     row("Risks", format!("{}{score}", if risks.is_empty() { "none found".into() } else { risks.join(", ") }));
     let style = match r.grade {
-        Grade::A | Grade::B => ui::GOOD,
-        Grade::C => ui::CAUTION,
-        Grade::D | Grade::F => ui::BAD,
+        Grade::A | Grade::B => ui::good(),
+        Grade::C => ui::caution(),
+        Grade::D | Grade::F => ui::bad(),
     };
     row("Grade", ui::paint(style.bold(), format!("{:?}", r.grade)));
 }

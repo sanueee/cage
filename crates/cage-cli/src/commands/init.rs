@@ -144,7 +144,7 @@ fn save(app: &App, cfg: &Config, wiz: &Wizard) -> anyhow::Result<()> {
     }
     let first = store::list_profiles(&app.paths)?.iter().all(|p| *p == app.profile);
     if first {
-        Settings { default_profile: Some(app.profile.to_string()) }.save(&app.paths)?;
+        Settings::update(&app.paths, |s| s.default_profile = Some(app.profile.to_string()))?;
     }
     Ok(())
 }

@@ -214,9 +214,12 @@ impl Settings {
         }
     }
 
-    pub fn save(&self, paths: &Paths) -> Result<(), StoreError> {
+    /// Changes one preference and keeps the others.
+    pub fn update(paths: &Paths, change: impl FnOnce(&mut Self)) -> Result<(), StoreError> {
+        let mut settings = Self::load(paths)?;
+        change(&mut settings);
         let path = paths.settings_file();
-        let text = toml::to_string_pretty(self).expect("settings are representable as TOML");
+        let text = toml::to_string_pretty(&settings).expect("settings are representable as TOML");
         write_private(&path, text.as_bytes()).map_err(|source| StoreError::Io { path, source })
     }
 }
