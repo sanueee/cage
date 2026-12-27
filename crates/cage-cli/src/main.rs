@@ -2,6 +2,7 @@
 
 mod commands;
 mod keys;
+mod live;
 mod pick;
 mod preflight;
 mod session;
