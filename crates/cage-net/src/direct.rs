@@ -53,13 +53,14 @@ pub(crate) fn io_text(e: &io::Error) -> String {
 }
 
 type Lookup = BoxFuture<'static, io::Result<Vec<IpAddr>>>;
+type Filtered = Result<Vec<IpAddr>, Option<(IpAddr, Blocked)>>;
 
 /// The function fields are the seam for tests, whose servers live on loopback.
 /// The type is private to the crate, so the filter cannot be turned off from
 /// outside.
 pub(crate) struct Direct {
     pub(crate) resolve: Box<dyn Fn(String) -> Lookup + Send + Sync>,
-    pub(crate) filter: fn(Vec<IpAddr>) -> Result<Vec<IpAddr>, Option<(IpAddr, Blocked)>>,
+    pub(crate) filter: fn(Vec<IpAddr>) -> Filtered,
     /// Why a global address still leads to the host or its LAN, if it does.
     pub(crate) own: fn(IpAddr) -> io::Result<Option<&'static str>>,
 }
