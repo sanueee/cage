@@ -36,7 +36,7 @@ impl Default for HostIds {
 
 #[derive(Debug, thiserror::Error)]
 pub enum RenderError {
-    #[error("в конфиге есть ошибки")]
+    #[error("the config has errors")]
     Invalid(Vec<Issue>),
 }
 

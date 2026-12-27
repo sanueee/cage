@@ -1,16 +1,16 @@
 #!/bin/bash
-# Замена wl-paste: отдаёт изображение из буфера обмена хоста. Текст не
-# поддерживается намеренно.
+# Replacement for wl-paste: returns the image from the host clipboard. Text is
+# deliberately not supported.
 set -u
 
 refuse() {
-    echo 'wl-paste: в cage доступно только чтение изображения: wl-paste --type image/png' >&2
+    echo 'wl-paste: cage can only read an image: wl-paste --type image/png' >&2
     exit 1
 }
 fetch() {
     # -q: a curlrc in the home directory must not change the request.
     curl -q --silent --fail --noproxy '*' --max-time 60 "http://gate:18081/$1" && return
-    echo 'wl-paste: в буфере обмена хоста нет изображения или мост недоступен' >&2
+    echo 'wl-paste: no image in the host clipboard, or the bridge is unavailable' >&2
     exit 1
 }
 

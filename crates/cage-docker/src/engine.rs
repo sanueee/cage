@@ -15,13 +15,13 @@ use crate::HASH_LABEL;
 
 #[derive(Debug, thiserror::Error)]
 pub enum EngineError {
-    #[error("команда docker не найдена: установи Docker Desktop или OrbStack")]
+    #[error("docker command not found: install Docker Desktop or OrbStack")]
     NotInstalled,
-    #[error("Docker не запущен: открой Docker Desktop или OrbStack и повтори")]
+    #[error("Docker is not running: open Docker Desktop or OrbStack and try again")]
     NotRunning,
-    #[error("нужен Docker Compose v2 (команда `docker compose`)")]
+    #[error("Docker Compose v2 is needed (the `docker compose` command)")]
     NoCompose,
-    #[error("Docker работает с Windows-контейнерами, переключи его на Linux-контейнеры")]
+    #[error("Docker runs Windows containers, switch it to Linux containers")]
     WindowsContainers,
     /// The tail of stderr of a failed command.
     #[error("docker {command}: {message}")]
@@ -140,8 +140,8 @@ impl Docker {
             return Ok(());
         }
         let message = match status.code() {
-            Some(code) => format!("сборка не удалась (код {code}), причина выше"),
-            None => "сборка прервана".into(),
+            Some(code) => format!("the build failed (code {code}), the reason is above"),
+            None => "the build was interrupted".into(),
         };
         Err(EngineError::Failed { command: "compose build".into(), message })
     }
@@ -316,11 +316,7 @@ fn classify(command: &str, stderr: &str) -> EngineError {
     }
     let lines: Vec<_> = stderr.lines().map(str::trim_end).filter(|l| !l.is_empty()).collect();
     let tail = lines[lines.len().saturating_sub(MESSAGE_LINES)..].join("\n");
-    let message = if tail.is_empty() {
-        "команда завершилась с ошибкой без пояснений".into()
-    } else {
-        tail
-    };
+    let message = if tail.is_empty() { "the command failed without an explanation".into() } else { tail };
     EngineError::Failed { command: command.into(), message }
 }
 

@@ -1,5 +1,5 @@
 #!/bin/bash
-# run-agent КОМАНДА [АРГУМЕНТЫ]: проверяет сеть песочницы и запускает программу.
+# run-agent COMMAND [ARGUMENTS]: checks the network of the sandbox and runs the program.
 set -uo pipefail
 
 wrappers=/opt/cage/bin
@@ -45,26 +45,26 @@ check_network() {
 
     # 1. The variable itself. Its value is not shown: it may hold anything.
     if ! [[ ${HTTP_PROXY:-} =~ ^http://([A-Za-z0-9.-]+):([0-9]{1,5})/?$ ]]; then
-        fail '1/4 переменная HTTP_PROXY не задана или испорчена' \
-            'открой новый терминал: cage attach. Если не помогло, проверь ~/.bashrc и ~/.profile'
+        fail '1/4 the HTTP_PROXY variable is not set or is damaged' \
+            'open a new terminal: cage attach. If that does not help, check ~/.bashrc and ~/.profile'
     fi
     host=${BASH_REMATCH[1]} port=${BASH_REMATCH[2]}
-    ok "1/4 прокси: $host:$port"
+    ok "1/4 proxy: $host:$port"
 
     # 2. DNS.
     if ! timeout 5 getent hosts "$host" >/dev/null; then
-        fail "2/4 имя $host не находится, контейнер-шлюз не запущен" \
-            'на хосте закрой сессию и запусти заново: cage start'
+        fail "2/4 the name $host does not resolve, the gate container is not running" \
+            'on the host close the session and start it again: cage start'
     fi
-    ok "2/4 имя $host найдено"
+    ok "2/4 the name $host resolves"
 
     # 3. TCP. The inner shell gets the address as arguments, not as code.
     # shellcheck disable=SC2016
     if ! timeout 5 bash -c 'exec 3<>"/dev/tcp/$1/$2"' _ "$host" "$port" 2>/dev/null; then
-        fail "3/4 шлюз $host:$port не принимает соединения" \
-            'на хосте закрой сессию и запусти заново: cage start'
+        fail "3/4 the gate $host:$port does not accept connections" \
+            'on the host close the session and start it again: cage start'
     fi
-    ok '3/4 шлюз отвечает'
+    ok '3/4 the gate answers'
 
     # 4. The whole way: gate, host bridge, upstream proxy.
     answer=$(
@@ -78,36 +78,36 @@ check_network() {
     [[ $code =~ ^[0-9]{3}$ && $tunnel =~ ^[0-9]{3}$ ]] || code=000 tunnel=000
     body=${answer%$'\n'*}
     if ((10#$tunnel >= 400)); then
-        fail "4/4 мост на хосте отказал в соединении (код $tunnel)" \
-            'причина в журнале на хосте: cage logs --failed'
+        fail "4/4 the bridge on the host refused the connection (code $tunnel)" \
+            'the reason is in the log on the host: cage logs --failed'
     elif ((rc == 28)); then
-        fail "4/4 нет ответа за $limit с" \
-            'прокси не отвечает. На хосте: cage logs --failed, другой прокси: cage start --check'
+        fail "4/4 no answer within $limit s" \
+            'the proxy does not answer. On the host: cage logs --failed, another proxy: cage start --check'
     elif ((rc != 0 && 10#$tunnel == 0)); then
-        fail '4/4 мост на хосте не отвечает' \
-            'похоже, окно с cage start закрыто: запусти cage start заново'
+        fail '4/4 the bridge on the host does not answer' \
+            'the window with cage start seems to be closed: run cage start again'
     elif ((rc != 0 || 10#$code != 200)); then
-        fail "4/4 внешний IP не получен (код ответа $code, ошибка curl $rc)" \
-            'подробности на хосте: cage logs --failed'
+        fail "4/4 failed to get the external IP (response code $code, curl error $rc)" \
+            'details on the host: cage logs --failed'
     elif ! ip=$(parse_ip "$body"); then
-        fail '4/4 сервис проверки IP прислал не IP-адрес' \
-            'проверь network.ip_check_url в профиле: cage configure'
+        fail '4/4 the IP check service sent something that is not an IP address' \
+            'check network.ip_check_url in the profile: cage configure'
     fi
     if expected=$(parse_ip "${CAGE_EXPECTED_IP:-}") && [[ $expected != "$ip" ]]; then
-        warn "4/4 внешний IP: $ip, а при запуске был $expected (так бывает у прокси с ротацией)"
+        warn "4/4 external IP: $ip, but it was $expected at startup (this happens with rotating proxies)"
     else
-        ok "4/4 внешний IP: $ip"
+        ok "4/4 external IP: $ip"
     fi
 }
 
 if (($# == 0)); then
-    echo 'использование: run-agent КОМАНДА [АРГУМЕНТЫ]' >&2
+    echo 'usage: run-agent COMMAND [ARGUMENTS]' >&2
     exit 2
 fi
 program=$(real_program "$1") || {
     printf -v name '%q' "$1"
-    printf '[fail] программа %s не найдена\n       %s\n' "$name" \
-        'добавь её в [environment] профиля и выполни cage build' >&2
+    printf '[fail] program %s not found\n       %s\n' "$name" \
+        'add it to [environment] in the profile and run cage build' >&2
     exit 127
 }
 shift
