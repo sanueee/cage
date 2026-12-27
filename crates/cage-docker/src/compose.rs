@@ -38,21 +38,24 @@ volumes:
 ",
         name = yaml(&project),
         sandbox = sandbox(&project, cfg, image_hash),
-        gate = gate(&project, cfg),
+        gate = gate(&project, cfg, image_hash),
         volume = yaml(&volume),
     )
 }
 
 /// The part of the names and tags that profile names cannot contain (`:` and
 /// `_`) keeps the gate of `work` apart from the sandbox of `work-gate`.
-fn gate(project: &str, cfg: &Config) -> String {
+fn gate(project: &str, cfg: &Config, image_hash: &str) -> String {
     let clipboard = if cfg.clipboard.enabled { "\n      - CAGE_HOST_CLIPBOARD_PORT" } else { "" };
     format!(
         r#"  # Шлюз: передаёт соединения песочницы мосту на хосте.
   gate:
     image: {image}
     container_name: {container}
-    build: ./gate
+    build:
+      context: ./gate
+      labels:
+        {HASH_LABEL}: {hash}
     pull_policy: never
     # SIGUSR1 из образа ждёт закрытия всех туннелей.
     stop_signal: SIGTERM
@@ -71,6 +74,7 @@ fn gate(project: &str, cfg: &Config) -> String {
     cpus: 1
     pids_limit: 64
 "#,
+        hash = yaml(image_hash),
         image = yaml(&format!("{project}:gate")),
         container = yaml(&format!("{project}_gate")),
     )
@@ -84,9 +88,8 @@ fn sandbox(project: &str, cfg: &Config, image_hash: &str) -> String {
     };
     let security_opt = if sec.no_new_privileges { r#"["no-new-privileges:true"]"# } else { "[]" };
     let noexec = if sec.tmp_noexec { ",noexec" } else { "" };
-    let tmpfs = |path: &str, flags: &str, size: &str| {
-        yaml(&format!("{path}:rw,nosuid,nodev{flags},size={size},mode=1777"))
-    };
+    let tmpfs =
+        |path: &str, flags: &str, size: &str| yaml(&format!("{path}:rw,nosuid,nodev{flags},size={size},mode=1777"));
     format!(
         r#"  # Песочница: здесь работают оболочка и агенты.
   sandbox:
