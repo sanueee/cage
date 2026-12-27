@@ -1,6 +1,6 @@
 //! `cage profile`: list, select and remove profiles.
 
-use std::process::ExitCode;
+use std::{io::Write, process::ExitCode};
 
 use anyhow::{Context, bail};
 use cage_core::{
@@ -73,7 +73,10 @@ fn list(paths: &Paths) -> anyhow::Result<ExitCode> {
         let marker =
             if name.as_str() == default { ui::paint(ui::DIM, "  (по умолчанию)") } else { String::new() };
         match store::load(&paths.profile_file(name)) {
-            Ok(cfg) => anstream::println!("{}{}{marker}", pad(name.as_str(), column), short_summary(&cfg)),
+            Ok(cfg) => {
+                // A closed pipe (`cage profile list | head -1`) is not an error.
+                let _ = writeln!(anstream::stdout(), "{}{}{marker}", pad(name.as_str(), column), short_summary(&cfg));
+            }
             // The file is in the message, so it can be opened and fixed.
             Err(e) => ui::fail(format!("{name}{marker}: {}", e.to_string().trim_end())),
         }
@@ -236,7 +239,7 @@ mod tests {
         assert!(select(&paths, &name("work")).is_err());
         assert_eq!(default_name(&paths).unwrap(), "default");
         store::save(&paths.profile_file(&name("work")), &Config::default()).unwrap();
-        select(&paths, &name("work")).unwrap();
+        let _ = select(&paths, &name("work")).unwrap();
         assert_eq!(default_name(&paths).unwrap(), "work");
     }
 }

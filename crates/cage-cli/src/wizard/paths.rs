@@ -244,8 +244,8 @@ mod tests {
     #[test]
     fn target_conflicts_are_found_in_both_directions() {
         let paths = Paths::under(Path::new("/nonexistent"));
-        let mut c = Config::default();
-        c.mounts = vec![mount("/a", "/home/dev/a"), mount("/b", "/home/dev/b")];
+        let mounts = vec![mount("/a", "/home/dev/a"), mount("/b", "/home/dev/b")];
+        let c = Config { mounts, ..Config::default() };
         assert!(check_target(&c, &paths, 2, "/home/dev/c").is_ok());
         assert!(check_target(&c, &paths, 2, "/home/dev/a").is_err());
         assert!(check_target(&c, &paths, 0, "/home/dev/b").is_err());
@@ -258,8 +258,8 @@ mod tests {
         let dir = tempfile::tempdir().unwrap();
         let paths = Paths::under(&dir.path().join("cage"));
         fs::create_dir(dir.path().join("code")).unwrap();
-        let mut c = Config::default();
-        c.mounts = vec![mount(dir.path().join("code").to_str().unwrap(), "/home/dev/code")];
+        let mounts = vec![mount(dir.path().join("code").to_str().unwrap(), "/home/dev/code")];
+        let c = Config { mounts, ..Config::default() };
         let inside = SecretRef::File(dir.path().join("code/p.txt"));
         assert!(check_secret_file(&c, &paths, &inside).unwrap_err().contains("code"));
         assert!(check_secret_file(&c, &paths, &SecretRef::File(dir.path().join("p.txt"))).is_ok());

@@ -53,7 +53,9 @@ pub fn edit(cfg: &mut Config, wiz: &mut Wizard) -> anyhow::Result<bool> {
         SecretRef::File(_) if cfg.proxy.source.file_path().as_ref() == Some(&cage_file) => Place::CageFile,
         SecretRef::File(_) => Place::OwnFile,
         SecretRef::Env(_) => Place::Env,
-        _ => Place::Keychain,
+        // A new profile routes through a proxy that is not chosen yet.
+        SecretRef::None if cfg.routing.default == Route::Direct => Place::Nowhere,
+        SecretRef::Keychain(_) | SecretRef::None => Place::Keychain,
     };
     let start = places.iter().position(|p| p.0 == current).unwrap_or(0);
 
@@ -89,6 +91,10 @@ pub fn edit(cfg: &mut Config, wiz: &mut Wizard) -> anyhow::Result<bool> {
         };
         if let Some(source) = source {
             show_source(wiz, &source);
+            let r = &cfg.routing;
+            if !source.is_none() && r.default == Route::Direct && r.proxy.is_empty() {
+                ui::warn("пока весь трафик идёт напрямую: реши в разделе «Маршруты», что пустить через прокси");
+            }
             cfg.proxy.source = source;
             return Ok(true);
         }

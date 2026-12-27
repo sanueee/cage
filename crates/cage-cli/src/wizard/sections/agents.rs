@@ -85,8 +85,8 @@ mod tests {
     fn names_must_be_free() {
         let agent =
             |c: &str, a: Option<&str>| Agent { command: c.into(), mode: AgentMode::Wrap, alias: a.map(Into::into) };
-        let mut cfg = Config::default();
-        cfg.agents = vec![agent("claude", Some("ai")), agent("codex", None)];
+        let agents = vec![agent("claude", Some("ai")), agent("codex", None)];
+        let cfg = Config { agents, ..Config::default() };
         assert!(check_name(&cfg, None, "gemini", None).is_ok());
         assert!(check_name(&cfg, None, "ai", None).is_err());
         assert!(check_name(&cfg, None, "gemini", Some("codex")).is_err());
