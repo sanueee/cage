@@ -203,10 +203,16 @@ impl Autocomplete for PathCompleter {
     }
 }
 
-/// Masked input; the answer is never echoed.
-pub fn secret(question: &str, help: &str) -> anyhow::Result<Option<Secret>> {
+/// Masked input; the answer is never echoed. What `check` says about it must
+/// not quote it.
+pub fn secret(
+    question: &str,
+    help: &str,
+    check: impl Fn(&str) -> Result<(), String> + Clone + 'static,
+) -> anyhow::Result<Option<Secret>> {
     let help = hint(help);
     let prompt = Password::new(question)
+        .with_validator(validator(check))
         .without_confirmation()
         .with_display_mode(PasswordDisplayMode::Masked)
         .with_formatter(&|s| if s.is_empty() { "empty".into() } else { "accepted".into() })

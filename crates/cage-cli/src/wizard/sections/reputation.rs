@@ -102,24 +102,22 @@ fn new_key(
     if optional {
         help += ". Leave it empty to go without a key";
     }
-    while let Some(input) = prompt::secret("API key:", &help)? {
-        match parse_key(input.expose()) {
-            Ok(Some(key)) => return Ok(Some(wiz.pending.put(key_entry(wiz.profile), key))),
-            Ok(None) if optional => return Ok(Some(SecretRef::None)),
-            Ok(None) => ui::fail("the key is empty: paste it, or press Esc to go back"),
-            Err(why) => ui::fail(why),
-        }
-    }
-    Ok(None)
+    let check = move |input: &str| match parse_key(input)? {
+        None if !optional => Err("the key is empty: paste it, or press Esc to go back".into()),
+        _ => Ok(()),
+    };
+    let Some(input) = prompt::secret("API key:", &help, check)? else { return Ok(None) };
+    let key = parse_key(input.expose()).map_err(anyhow::Error::msg)?;
+    Ok(Some(key.map_or(SecretRef::None, |key| wiz.pending.put(key_entry(wiz.profile), key))))
 }
 
 /// `Ok(None)` for an empty answer. The key is sent in an HTTP header, and the
 /// check before a session refuses the same characters.
-fn parse_key(input: &str) -> Result<Option<Secret>, &'static str> {
+fn parse_key(input: &str) -> Result<Option<Secret>, String> {
     // A pasted key often comes with spaces or a line break around it.
     let key = input.trim();
     if !key.bytes().all(|b| b.is_ascii_graphic()) {
-        return Err("this key cannot be used: it has spaces or unusual characters inside");
+        return Err("this key cannot be used: it has spaces or unusual characters inside".into());
     }
     Ok((!key.is_empty()).then(|| Secret::new(key)))
 }

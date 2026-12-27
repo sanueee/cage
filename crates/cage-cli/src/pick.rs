@@ -222,8 +222,13 @@ fn risks(r: &IpReport) -> Option<String> {
     }
     let confirmed = flags.into_iter().filter_map(|(flag, name)| (flag == Some(true)).then_some(name));
     let all: Vec<_> = confirmed.chain(r.findings.iter().map(String::as_str)).collect();
-    let score = r.risk.map(|n| format!(" (risk score {n} of 100)")).unwrap_or_default();
-    Some(format!("{}{score}", if all.is_empty() { "none found".into() } else { all.join(", ") }))
+    let found = if all.is_empty() { "none found".into() } else { all.join(", ") };
+    Some(match (r.risk, r.abuser) {
+        (Some(n), _) => format!("{found} (risk score {n} of 100)"),
+        // Free plans leave out the reports, and silence is not a clean record.
+        (None, None) if all.is_empty() => format!("{found}, but the service said nothing about abuse reports"),
+        _ => found,
+    })
 }
 
 /// A single line that is rewritten while results come in.
@@ -331,7 +336,9 @@ mod tests {
             ..report()
         };
         assert_eq!(shown(&scored, true), ["Type: Residential IP", "Cleanliness: 97 of 100", "Grade: A+"]);
-        assert_eq!(risks(&IpReport { tor: Some(false), ..scored }).as_deref(), Some("none found"));
+        let free_plan = IpReport { tor: Some(false), ..scored };
+        assert_eq!(risks(&free_plan).as_deref(), Some("none found, but the service said nothing about abuse reports"));
+        assert_eq!(risks(&IpReport { abuser: Some(false), ..free_plan }).as_deref(), Some("none found"));
     }
 
     #[test]

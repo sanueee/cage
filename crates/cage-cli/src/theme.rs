@@ -177,17 +177,17 @@ fn has_light_background() -> bool {
 mod tests {
     use super::*;
 
-    fn depth_of(colorterm: &str, term: &str) -> Depth {
-        depth(|name| if name == "COLORTERM" { colorterm } else { term }.to_owned())
-    }
-
     #[test]
     #[cfg(not(windows))]
     fn colour_depth_comes_from_the_environment() {
-        assert_eq!(depth_of("truecolor", "xterm-256color"), Depth::True);
-        assert_eq!(depth_of("", "xterm-256color"), Depth::Fixed);
-        assert_eq!(depth_of("", "xterm"), Depth::Sixteen);
-        assert_eq!(depth_of("", ""), Depth::Sixteen);
+        for (colorterm, term, expected) in [
+            ("truecolor", "xterm-256color", Depth::True),
+            ("", "xterm-256color", Depth::Fixed),
+            ("", "xterm", Depth::Sixteen),
+            ("", "", Depth::Sixteen),
+        ] {
+            assert_eq!(depth(|name| if name == "COLORTERM" { colorterm } else { term }.to_owned()), expected);
+        }
     }
 
     #[test]

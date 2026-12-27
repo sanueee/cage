@@ -220,7 +220,7 @@ fn add_proxies(lines: &mut Vec<(Secret, String)>) -> anyhow::Result<()> {
         "Paste the proxies one per line, the input is masked with asterisks. Formats: \
          socks5://user:password@host:port#name, host:port:user:password, host:port.",
     );
-    while let Some(input) = prompt::secret("Proxy:", "Enter on an empty line ends the input")? {
+    while let Some(input) = prompt::secret("Proxy:", "Enter on an empty line ends the input", |_| Ok(()))? {
         if input.expose().trim().is_empty() {
             break;
         }
