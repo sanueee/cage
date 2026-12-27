@@ -4,6 +4,7 @@
 use std::{fmt, io::Write};
 
 use cage_core::Secret;
+use crossterm::terminal::{Clear, ClearType};
 use inquire::{
     Autocomplete, Confirm, CustomUserError, InquireError, MultiSelect, Password, PasswordDisplayMode, Select, Text,
     autocompletion::Replacement, error::InquireResult, validator::Validation,
@@ -31,7 +32,12 @@ impl std::error::Error for Interrupted {}
 /// `None` means Esc.
 fn ask<T>(result: InquireResult<T>) -> anyhow::Result<Option<T>> {
     match result {
-        Err(InquireError::OperationInterrupted) => Err(Interrupted.into()),
+        Err(InquireError::OperationInterrupted) => {
+            // `inquire` leaves the abandoned prompt on the screen, and at the
+            // bottom of the window the next message would land on top of it.
+            let _ = crossterm::execute!(std::io::stderr(), Clear(ClearType::FromCursorDown));
+            Err(Interrupted.into())
+        }
         other => ui::answered(other),
     }
 }

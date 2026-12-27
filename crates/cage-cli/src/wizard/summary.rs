@@ -6,7 +6,7 @@ use cage_core::{
     config::{AgentMode, Isolation, MountMode, Provider},
 };
 
-use super::text::plural;
+use super::{paths::tidy_host, text::plural};
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum Section {
@@ -81,7 +81,7 @@ pub fn source_name(s: &SecretRef) -> String {
         SecretRef::None => "нет".into(),
         SecretRef::Keychain(n) => format!("системное хранилище, запись {n}"),
         SecretRef::Env(v) => format!("переменная {v}"),
-        SecretRef::File(p) => format!("файл {}", p.display()),
+        SecretRef::File(p) => format!("файл {}", tidy_host(&p.display().to_string())),
     }
 }
 
@@ -151,7 +151,11 @@ fn fields(section: Section, c: &Config) -> Vec<Field> {
             many("direct", c.routing.direct.clone()),
         ],
         Section::Reputation => {
-            vec![one("", provider_name(c.reputation.provider)), one("ключ", source_name(&c.reputation.api_key))]
+            let provider = provider_name(c.reputation.provider);
+            vec![match c.reputation.provider {
+                Provider::None => one("", provider),
+                _ => one("", format!("{provider}, ключ: {}", source_name(&c.reputation.api_key))),
+            }]
         }
         Section::Limits => {
             vec![one("память", &c.resources.memory), one("CPU", c.resources.cpus), one("/tmp", &c.resources.tmp_size)]

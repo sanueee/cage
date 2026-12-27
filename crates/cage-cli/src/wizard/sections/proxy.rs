@@ -63,8 +63,9 @@ pub fn edit(cfg: &mut Config, wiz: &mut Wizard) -> anyhow::Result<bool> {
             Place::OwnFile => ask_file("Файл со списком:", &cfg.proxy.source, cfg, wiz)?,
             Place::CageFile => {
                 wiz.pending.proxy_template = true;
-                match check_secret_file(cfg, wiz.paths, &SecretRef::File(cage_file.clone())) {
-                    Ok(()) => Some(SecretRef::File(cage_file.clone())),
+                let source = SecretRef::File(tidy_host(&cage_file.display().to_string()).into());
+                match check_secret_file(cfg, wiz.paths, &source) {
+                    Ok(()) => Some(source),
                     Err(why) => {
                         ui::fail(why);
                         None
