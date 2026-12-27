@@ -8,6 +8,9 @@ import sys
 import time
 
 LIMIT = 300
+# Questions of `cage profile remove`. The line is drawn again after every key,
+# so each of them is answered only once.
+CONFIRM = ["Удалить профиль".encode(), "Удалить и том".encode()]
 
 pid, fd = pty.fork()
 if pid == 0:
@@ -38,6 +41,10 @@ while True:
         answered = questions
         time.sleep(0.3)
         os.write(fd, b"y")
+    for question in [q for q in CONFIRM if q in seen]:
+        CONFIRM.remove(question)
+        time.sleep(0.3)
+        os.write(fd, b"y\r")
 
 _, status = os.waitpid(pid, 0)
 sys.exit(os.waitstatus_to_exitcode(status))

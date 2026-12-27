@@ -61,5 +61,8 @@ check "the clipboard bridge answers" test "$(curl -s -m 5 --noproxy '*' -o /dev/
 refuse "text cannot be read" xclip -selection clipboard -o
 refuse "nothing can be written" bash -c 'echo x | xclip -selection clipboard'
 
+echo "--- second terminal"
+check "cage attach works next to this one" bash -c 'for _ in $(seq 100); do grep -q "agent ran with two" /rw/attached && exit; sleep 0.3; done; exit 1'
+
 if [ "$failed" = 0 ]; then echo "PROBE PASSED"; else echo "PROBE BROKEN"; fi
 exit "$failed"
