@@ -193,7 +193,7 @@ impl Autocomplete for PathCompleter {
     }
 
     fn get_completion(&mut self, input: &str, picked: Option<String>) -> Result<Replacement, CustomUserError> {
-        Ok(picked.or_else(|| paths::complete(input, &paths::suggest(input, self.files))))
+        Ok(picked.or_else(|| paths::complete(input, &paths::suggest(input, self.files), self.files)))
     }
 }
 

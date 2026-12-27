@@ -49,7 +49,7 @@ pub async fn run(app: &App, args: InitArgs) -> anyhow::Result<ExitCode> {
         );
     }
     match create(app) {
-        Ok(true) => wizard::offer_build(app, "Собрать образ сейчас? Первая сборка займёт несколько минут").await,
+        Ok(true) => wizard::offer_build(app, "Первая сборка займёт несколько минут.").await,
         other => wizard::cancelled(other.map(drop)),
     }
 }
@@ -104,7 +104,7 @@ enum Final {
 fn confirm_and_save(app: &App, cfg: &mut Config, wiz: &mut Wizard) -> anyhow::Result<bool> {
     loop {
         let total = STEPS.len() + 1;
-        ui::step(total, total, "Итог", "Проверь профиль. Любой раздел можно поправить сейчас или позже.");
+        ui::step(total, total, "Итог", "Любой раздел можно поправить сейчас или позже.");
         prompt::show_table(&overview(cfg, &STEPS.map(|s| s.0)));
         let issues = validate::validate(cfg, &app.paths);
         preflight::print_issues(&issues);

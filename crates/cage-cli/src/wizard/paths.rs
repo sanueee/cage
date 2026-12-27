@@ -41,12 +41,13 @@ pub fn suggest(input: &str, with_files: bool) -> Vec<String> {
     out
 }
 
-/// What Tab inserts when no suggestion is highlighted: the only match with a
-/// separator to go deeper, or the common beginning of all matches.
-pub fn complete(input: &str, suggestions: &[String]) -> Option<String> {
+/// What Tab inserts when no suggestion is highlighted: the only match, with a
+/// separator to go deeper into a directory, or the common beginning of all.
+pub fn complete(input: &str, suggestions: &[String], with_files: bool) -> Option<String> {
     let first = suggestions.first()?;
     if suggestions.len() == 1 {
-        return Some(if first.ends_with('/') || *first == input { first.clone() } else { format!("{first}/") });
+        // With files in the list, directories already end with a separator.
+        return Some(if with_files { first.clone() } else { format!("{first}/") });
     }
     let common = suggestions.iter().skip(1).fold(first.as_str(), |acc, s| {
         let end = acc.char_indices().zip(s.chars()).find(|((_, a), b)| a != b).map(|((i, _), _)| i);
@@ -195,10 +196,12 @@ mod tests {
         assert!(suggest(&format!("{root}missing/"), false).is_empty());
 
         let one = suggest(&format!("{root}mu"), false);
-        assert_eq!(complete(&format!("{root}mu"), &one), Some(format!("{root}music/")));
+        assert_eq!(complete(&format!("{root}mu"), &one, false), Some(format!("{root}music/")));
+        let file = suggest(&format!("{root}work."), true);
+        assert_eq!(complete(&format!("{root}work."), &file, true), Some(format!("{root}work.txt")));
         let many = ["/a/project-x".to_owned(), "/a/project-y".to_owned()];
-        assert_eq!(complete("/a/p", &many).as_deref(), Some("/a/project-"));
-        assert_eq!(complete("/a/project-", &many), None);
+        assert_eq!(complete("/a/p", &many, false).as_deref(), Some("/a/project-"));
+        assert_eq!(complete("/a/project-", &many, false), None);
     }
 
     #[test]

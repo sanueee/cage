@@ -11,8 +11,8 @@ use crate::{
 pub fn edit(cfg: &mut Config, wiz: &mut Wizard) -> anyhow::Result<bool> {
     let providers = [
         (Provider::None, "не проверять", "cage покажет только внешний IP"),
-        (Provider::IpapiIs, "ipapi.is", "без ключа только владелец и страна, с ключом ещё и риски"),
-        (Provider::ProxycheckIo, "proxycheck.io", "ключ не обязателен, без него меньше запросов в день"),
+        (Provider::IpapiIs, "ipapi.is", "риски показывает только с ключом"),
+        (Provider::ProxycheckIo, "proxycheck.io", "можно без ключа, но запросов меньше"),
         (Provider::IpQualityScore, "ipqualityscore", "нужен ключ с ipqualityscore.com"),
     ];
     let start = providers.iter().position(|p| p.0 == cfg.reputation.provider).unwrap_or(0);

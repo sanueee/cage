@@ -326,19 +326,25 @@ fn weakened(c: &Config) -> Vec<&'static str> {
     .collect()
 }
 
-/// Full description of the profile for the last step of the wizard.
+/// Full description of the profile for the last step of the wizard. Single
+/// values share a line, every list gets its own.
 pub fn overview(c: &Config, sections: &[Section]) -> Vec<(String, String)> {
-    let mut out = Vec::new();
+    let mut out: Vec<(String, String)> = Vec::new();
     for section in sections {
-        for (i, f) in fields(*section, c).into_iter().enumerate() {
-            let value = match f.value {
+        let mut title = section.title();
+        let mut can_join = false;
+        for f in fields(*section, c) {
+            let (value, single) = match f.value {
                 Value::Many(items) if items.is_empty() && !f.name.is_empty() => continue,
-                Value::Many(items) => join(items),
-                Value::One(shown) | Value::Opaque { shown, .. } => shown,
+                Value::Many(items) => (join(items), false),
+                Value::One(shown) | Value::Opaque { shown, .. } => (shown, true),
             };
-            let title = if i == 0 { section.title() } else { "" };
             let text = if f.name.is_empty() { value } else { format!("{}: {value}", f.name) };
-            out.push((title.to_owned(), text));
+            match out.last_mut() {
+                Some((_, line)) if can_join && single => *line += &format!(", {text}"),
+                _ => out.push((std::mem::take(&mut title).to_owned(), text)),
+            }
+            can_join = single;
         }
     }
     out
@@ -438,5 +444,10 @@ mod tests {
     fn overview_skips_empty_lists() {
         let rows = overview(&Config::default(), &[Section::Folders, Section::Tools]);
         assert_eq!(rows, [("Папки".into(), "нет".into()), ("Инструменты".into(), "модули: git".into())]);
+        let mut c = Config::default();
+        c.routing.direct = vec!["a.com".into()];
+        let rows = overview(&c, &[Section::Routing, Section::Limits]);
+        assert_eq!(rows[1], (String::new(), "direct: a.com".into()));
+        assert_eq!(rows[2], ("Лимиты".into(), "память: 4g, CPU: 2, /tmp: 512m".into()));
     }
 }

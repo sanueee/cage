@@ -23,7 +23,7 @@ pub fn edit(cfg: &mut Config) -> anyhow::Result<bool> {
     let Some(picked) = prompt::choose_many("Инструменты:", options, &checked)? else { return Ok(false) };
     draft.environment.modules = picked.into_iter().map(|i| Module::ALL[i]).collect();
 
-    let options = AGENTS.iter().map(|a| (a.name.into(), format!("npm {}, команда {}", a.npm, a.command))).collect();
+    let options = AGENTS.iter().map(|a| (a.name.into(), format!("{}, команда {}", a.npm, a.command))).collect();
     let checked = positions(&AGENTS, |a| a.installed(&draft));
     let Some(picked) = prompt::choose_many("AI-агенты:", options, &checked)? else { return Ok(false) };
     for (i, agent) in AGENTS.iter().enumerate() {

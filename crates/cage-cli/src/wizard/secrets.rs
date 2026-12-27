@@ -8,7 +8,7 @@ use cage_core::{
     Config, Paths, ProfileName, Secret, SecretRef,
     proxy::{ProxyList, parse_list},
     secret::{SecretError, keychain_delete, keychain_supported, keychain_write},
-    store::write_private,
+    store::{self, write_private},
 };
 
 use super::text::plural;
@@ -39,7 +39,7 @@ pub fn key_entry(p: &ProfileName) -> String {
     format!("reputation-{p}")
 }
 
-fn refers(cfg: &Config, name: &str) -> bool {
+pub fn refers(cfg: &Config, name: &str) -> bool {
     [&cfg.proxy.source, &cfg.reputation.api_key].iter().any(|r| matches!(r, SecretRef::Keychain(n) if n == name))
 }
 
@@ -49,8 +49,21 @@ impl Pending {
         SecretRef::Keychain(name)
     }
 
-    pub fn is_empty(&self) -> bool {
-        self.keychain.is_empty() && !self.proxy_template
+    /// Everything [`Self::commit`] would store, for the final confirmation.
+    /// Answers the user changed their mind about are not in it.
+    pub fn planned(&self, cfg: &Config, paths: &Paths) -> Vec<String> {
+        let entries = self.used(cfg).map(|(name, _)| format!("запись {name} в системном хранилище"));
+        entries.chain(self.new_file(cfg, paths).map(|f| format!("новый файл {}", f.display()))).collect()
+    }
+
+    fn used(&self, cfg: &Config) -> impl Iterator<Item = (&String, &Secret)> {
+        self.keychain.iter().filter(|(name, _)| refers(cfg, name))
+    }
+
+    fn new_file(&self, cfg: &Config, paths: &Paths) -> Option<PathBuf> {
+        let file = paths.default_proxy_file();
+        let wanted = self.proxy_template && cfg.proxy.source.file_path().as_ref() == Some(&file);
+        (wanted && !file.exists()).then_some(file)
     }
 
     /// Reads a secret, preferring the value that is not stored yet.
@@ -61,24 +74,34 @@ impl Pending {
         }
     }
 
-    /// Stores what the final config refers to; answers the user changed their
-    /// mind about are dropped. Returns the created proxy list file, if any.
+    /// Stores what the final config refers to. Returns the created proxy list
+    /// file, if any.
     pub fn commit(&self, cfg: &Config, paths: &Paths) -> anyhow::Result<Option<PathBuf>> {
-        for (name, value) in self.keychain.iter().filter(|(name, _)| refers(cfg, name)) {
+        for (name, value) in self.used(cfg) {
             keychain_write(name, value)?;
         }
-        let file = paths.default_proxy_file();
-        if !self.proxy_template || cfg.proxy.source.file_path().as_ref() != Some(&file) || file.exists() {
-            return Ok(None);
-        }
+        let Some(file) = self.new_file(cfg, paths) else { return Ok(None) };
         write_private(&file, PROXY_TEMPLATE.as_bytes())
             .with_context(|| format!("не удалось создать {}", file.display()))?;
         Ok(Some(file))
     }
 }
 
-/// The profile's own keychain entries that no config in `used_by` refers to.
-pub fn orphans(profile: &ProfileName, used_by: &[Config]) -> Vec<String> {
+/// The profile's own keychain entries that neither `current` nor any other
+/// profile uses. Empty when some profile cannot be read: it might use them.
+pub fn unused_entries(paths: &Paths, profile: &ProfileName, current: Option<&Config>) -> Vec<String> {
+    let others = store::list_profiles(paths).and_then(|all| {
+        all.iter().filter(|p| *p != profile).map(|p| store::load(&paths.profile_file(p))).collect::<Result<Vec<_>, _>>()
+    });
+    others
+        .map(|mut all| {
+            all.extend(current.cloned());
+            orphans(profile, &all)
+        })
+        .unwrap_or_default()
+}
+
+fn orphans(profile: &ProfileName, used_by: &[Config]) -> Vec<String> {
     [proxy_entry(profile), key_entry(profile)]
         .into_iter()
         .filter(|name| !used_by.iter().any(|c| refers(c, name)))
@@ -145,7 +168,9 @@ mod tests {
         assert!(!paths.default_proxy_file().exists());
 
         cfg.proxy.source = SecretRef::File(paths.default_proxy_file());
+        assert_eq!(pending.planned(&cfg, &paths).len(), 1);
         assert_eq!(pending.commit(&cfg, &paths).unwrap(), Some(paths.default_proxy_file()));
+        assert!(pending.planned(&cfg, &paths).is_empty());
         std::fs::write(paths.default_proxy_file(), "mine").unwrap();
         assert_eq!(pending.commit(&cfg, &paths).unwrap(), None);
         assert_eq!(std::fs::read_to_string(paths.default_proxy_file()).unwrap(), "mine");

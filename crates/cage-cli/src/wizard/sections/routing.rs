@@ -43,7 +43,7 @@ pub fn edit(cfg: &mut Config) -> anyhow::Result<bool> {
             (Item::Default, "По умолчанию".into(), route_name(routing.default).into()),
             (Item::Rules(Route::Proxy), "Всегда через прокси".into(), count(&routing.proxy)),
             (Item::Rules(Route::Direct), "Всегда напрямую".into(), count(&routing.direct)),
-            (Item::Templates, "Добавить готовый набор".into(), "реестры пакетов, Git-хостинги, AI-провайдеры".into()),
+            (Item::Templates, "Добавить готовый набор".into(), "популярные сервисы одним списком".into()),
             (Item::Done, "Готово".into(), String::new()),
         ];
         prompt::choose("Маршруты:", options, 4)?
@@ -65,7 +65,7 @@ pub fn edit(cfg: &mut Config) -> anyhow::Result<bool> {
 
 fn ask_default(routing: &mut Routing) -> anyhow::Result<bool> {
     let options = vec![
-        (Route::Proxy, "proxy".into(), "всё через прокси, напрямую только твой список исключений".into()),
+        (Route::Proxy, "proxy".into(), "всё через прокси, кроме твоего списка".into()),
         (Route::Direct, "direct".into(), "всё с твоего IP, через прокси только твой список".into()),
     ];
     let start = usize::from(routing.default == Route::Direct);
@@ -79,10 +79,16 @@ fn ask_default(routing: &mut Routing) -> anyhow::Result<bool> {
 fn ask_templates(routing: &mut Routing) -> anyhow::Result<bool> {
     let (route, templates) = templates_for(routing.default);
     let question = match route {
-        Route::Direct => "Что пустить напрямую? Так быстрее, но эти сервисы увидят твой IP:",
-        Route::Proxy => "Что пустить через прокси?",
+        Route::Direct => {
+            prompt::say("Напрямую быстрее, но эти сервисы увидят твой настоящий IP. Можно ничего не отмечать.");
+            "Пустить напрямую:"
+        }
+        Route::Proxy => {
+            prompt::say("Отметь, для чего нужен прокси. Свои адреса можно добавить в следующем меню.");
+            "Пустить через прокси:"
+        }
     };
-    let options = templates.iter().map(|t| (t.name.into(), String::new())).collect();
+    let options = templates.iter().map(|t| (t.name.into(), t.about.into())).collect();
     let Some(picked) = prompt::choose_many(question, options, &[])? else { return Ok(false) };
     let added: usize = picked.into_iter().map(|i| apply_template(routing, templates[i], route)).sum();
     if added > 0 {

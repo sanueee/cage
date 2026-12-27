@@ -44,9 +44,10 @@ pub fn cancelled(result: anyhow::Result<()>) -> anyhow::Result<ExitCode> {
 
 /// The profile is saved by now, so neither Esc nor a failed build is an error
 /// of the wizard itself.
-pub async fn offer_build(app: &App, question: &str) -> anyhow::Result<ExitCode> {
-    let build =
-        prompt::confirm(question, true).or_else(|e| if e.is::<prompt::Interrupted>() { Ok(None) } else { Err(e) })?;
+pub async fn offer_build(app: &App, why: &str) -> anyhow::Result<ExitCode> {
+    prompt::say(why);
+    let build = prompt::confirm("Собрать образ сейчас?", true)
+        .or_else(|e| if e.is::<prompt::Interrupted>() { Ok(None) } else { Err(e) })?;
     if build == Some(true) {
         let result = commands::build::run(app, BuildArgs::default()).await;
         if result.is_err() {

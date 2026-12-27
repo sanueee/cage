@@ -28,9 +28,9 @@ fn describe(r: &Resources) -> String {
 
 pub fn edit(cfg: &mut Config) -> anyhow::Result<bool> {
     let ours = for_this_machine();
-    let mut options = vec![(Answer::Keep, "оставить".into(), describe(&cfg.resources))];
+    let mut options = vec![(Answer::Keep, describe(&cfg.resources), "оставить так".into())];
     if describe(&ours) != describe(&cfg.resources) {
-        options.push((Answer::Recommended, "подобрать по компьютеру".into(), describe(&ours)));
+        options.push((Answer::Recommended, describe(&ours), "по размеру этого компьютера".into()));
     }
     options.push((Answer::Manual, "задать вручную".into(), String::new()));
     while let Some(answer) = prompt::choose("Лимиты:", options.clone(), 0)? {

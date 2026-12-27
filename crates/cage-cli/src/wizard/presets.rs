@@ -70,6 +70,7 @@ pub fn set_extra_npm(cfg: &mut Config, extra: Vec<String>) {
 
 pub struct RouteTemplate {
     pub name: &'static str,
+    pub about: &'static str,
     /// Whether leaving the proxy for these hosts is a reasonable suggestion.
     pub fine_direct: bool,
     pub rules: &'static [&'static str],
@@ -77,7 +78,8 @@ pub struct RouteTemplate {
 
 pub const ROUTES: [RouteTemplate; 3] = [
     RouteTemplate {
-        name: "AI-провайдеры (Anthropic, OpenAI, Google)",
+        name: "AI-провайдеры",
+        about: "Anthropic, OpenAI, Google",
         fine_direct: false,
         rules: &[
             "*.anthropic.com",
@@ -95,7 +97,8 @@ pub const ROUTES: [RouteTemplate; 3] = [
         ],
     },
     RouteTemplate {
-        name: "Реестры пакетов (npm, PyPI, crates.io, Go, Debian)",
+        name: "реестры пакетов",
+        about: "npm, PyPI, crates.io, Go, Debian",
         fine_direct: true,
         rules: &[
             "registry.npmjs.org",
@@ -110,7 +113,8 @@ pub const ROUTES: [RouteTemplate; 3] = [
         ],
     },
     RouteTemplate {
-        name: "Git-хостинги (GitHub, GitLab, Bitbucket, Codeberg)",
+        name: "Git-хостинги",
+        about: "GitHub, GitLab, Bitbucket, Codeberg",
         fine_direct: true,
         rules: &[
             "github.com",

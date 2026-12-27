@@ -38,13 +38,16 @@ pub fn edit(cfg: &mut Config, wiz: &mut Wizard) -> anyhow::Result<bool> {
         let about = format!("{}, без файла на диске", keychain_name());
         places.push((Place::Keychain, "системное хранилище".to_owned(), about));
     }
-    let about = if cage_file.exists() { "взять" } else { "создать с подсказками внутри" };
-    let shown = tidy_host(&cage_file.display().to_string());
+    let about = if cage_file.exists() {
+        "взять список, который уже там есть"
+    } else {
+        "cage создаст его, прокси впишешь сам"
+    };
     places.extend([
         (Place::OwnFile, "свой файл".into(), "указать путь к готовому списку".into()),
-        (Place::CageFile, "файл cage".into(), format!("{about}: {shown}")),
+        (Place::CageFile, "файл cage".into(), about.into()),
         (Place::Env, "переменная окружения".into(), "cage прочитает её при запуске".into()),
-        (Place::Nowhere, "без прокси".into(), "весь трафик пойдёт напрямую, с твоего IP".into()),
+        (Place::Nowhere, "без прокси".into(), "всё пойдёт напрямую, с твоего IP".into()),
     ]);
     let current = match &cfg.proxy.source {
         SecretRef::File(_) if cfg.proxy.source.file_path().as_ref() == Some(&cage_file) => Place::CageFile,
@@ -94,8 +97,11 @@ pub fn edit(cfg: &mut Config, wiz: &mut Wizard) -> anyhow::Result<bool> {
 
 /// Tries the source right away: a typo is cheaper to fix here than at start.
 fn show_source(wiz: &Wizard, source: &SecretRef) {
-    if source.file_path().is_some_and(|p| p == wiz.paths.default_proxy_file() && !p.exists()) {
-        ui::note("файл появится после сохранения, впиши в него прокси до cage start");
+    if let Some(file) = source.file_path().filter(|p| *p == wiz.paths.default_proxy_file() && !p.exists()) {
+        prompt::say(&format!(
+            "После сохранения появится файл {} с подсказками. Впиши в него прокси до cage start.",
+            tidy_host(&file.display().to_string())
+        ));
         return;
     }
     match wiz.pending.read(source) {
