@@ -9,6 +9,7 @@ use std::{
 use cage_core::{Route, config::Routing};
 use tokio::{
     io::{AsyncReadExt, AsyncWriteExt},
+    net::TcpSocket,
     sync::mpsc::UnboundedReceiver,
 };
 
@@ -280,6 +281,14 @@ async fn dropping_the_handle_stops_the_bridge() {
     while timeout(LIMIT, h.events.recv()).await.unwrap().is_some() {}
 }
 
+/// A port that refuses connections for as long as the socket is held: bound,
+/// so nobody else can take it, but not listening.
+fn refusing(port: u16) -> io::Result<TcpSocket> {
+    let s = TcpSocket::new_v4()?;
+    s.bind((LOCAL, port).into())?;
+    Ok(s)
+}
+
 async fn counting(ip: &str) -> (u16, Arc<AtomicUsize>) {
     let hits = Arc::new(AtomicUsize::new(0));
     let seen = hits.clone();
@@ -309,7 +318,8 @@ async fn wrong_token_gets_no_answer_and_one_record() {
 #[tokio::test]
 async fn failed_proxy_never_becomes_a_direct_connection() {
     let (origin, hits) = counting("127.0.0.1").await;
-    let closed = TcpListener::bind("127.0.0.1:0").await.unwrap().local_addr().unwrap();
+    let held = refusing(0).unwrap();
+    let closed = held.local_addr().unwrap();
     let (refusing, _asked) = socks(None, 4).await;
     for (proxy, why) in [
         (Some(format!("socks5://bob:hunter2@{closed}")), "нет соединения с прокси: соединение отклонено"),
@@ -378,7 +388,12 @@ async fn connects_to_the_address_that_was_checked() {
 
 #[tokio::test]
 async fn falls_back_to_the_next_address() {
-    let (port, hits) = counting("::1").await;
+    let (port, hits, _refusing) = loop {
+        let (port, hits) = counting("::1").await;
+        if let Ok(s) = refusing(port) {
+            break (port, hits, s);
+        }
+    };
     let h = direct_to(&["127.0.0.1", "::1"]).start().await;
     let (_s, answer) = h.ask(&format!("CONNECT a.test:{port} HTTP/1.1\r\n\r\n")).await;
     assert!(answer.starts_with("HTTP/1.1 200"), "{answer}");
@@ -387,7 +402,8 @@ async fn falls_back_to_the_next_address() {
 
 #[tokio::test]
 async fn failures_are_told_apart() {
-    let closed = TcpListener::bind("127.0.0.1:0").await.unwrap().local_addr().unwrap().port();
+    let held = refusing(0).unwrap();
+    let closed = held.local_addr().unwrap().port();
     let connect = format!("CONNECT a.test:{closed} HTTP/1.1\r\n\r\n");
     for (setup, status, why) in [
         (direct_to(&["127.0.0.1"]), 502, "соединение отклонено"),
