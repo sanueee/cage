@@ -39,7 +39,7 @@ fn remove_stale(dir: &Path, keep: &HashSet<&Path>) -> io::Result<()> {
         let (path, kind) = (entry.path(), entry.file_type()?);
         if kind.is_dir() {
             remove_stale(&path, keep)?;
-            if !keep.iter().any(|k| k.starts_with(&path)) {
+            if !keep.iter().any(|k| *k != path && k.starts_with(&path)) {
                 fs::remove_dir(&path)?;
             }
         } else if !kind.is_file() || !keep.contains(path.as_path()) {
