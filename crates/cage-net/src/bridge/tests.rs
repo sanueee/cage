@@ -281,12 +281,28 @@ async fn dropping_the_handle_stops_the_bridge() {
     while timeout(LIMIT, h.events.recv()).await.unwrap().is_some() {}
 }
 
-/// A port that refuses connections for as long as the socket is held: bound,
-/// so nobody else can take it, but not listening.
-fn refusing(port: u16) -> io::Result<TcpSocket> {
+/// A loopback port that refuses connections.
+struct Refusing {
+    addr: SocketAddr,
+    _held: Option<TcpSocket>,
+}
+
+/// The port stays bound but not listening, so nobody else can take it. macOS
+/// silently ignores connections to such a port, there it has to be free.
+fn refusing(port: u16) -> io::Result<Refusing> {
     let s = TcpSocket::new_v4()?;
     s.bind((LOCAL, port).into())?;
-    Ok(s)
+    Ok(Refusing { addr: s.local_addr()?, _held: (!cfg!(target_os = "macos")).then_some(s) })
+}
+
+/// The client may learn about the connection before the server task runs.
+async fn wait_for_hit(hits: &AtomicUsize) {
+    let hit = async {
+        while hits.load(SeqCst) == 0 {
+            tokio::task::yield_now().await;
+        }
+    };
+    timeout(LIMIT, hit).await.expect("the server is contacted");
 }
 
 async fn counting(ip: &str) -> (u16, Arc<AtomicUsize>) {
@@ -319,7 +335,7 @@ async fn wrong_token_gets_no_answer_and_one_record() {
 async fn failed_proxy_never_becomes_a_direct_connection() {
     let (origin, hits) = counting("127.0.0.1").await;
     let held = refusing(0).unwrap();
-    let closed = held.local_addr().unwrap();
+    let closed = held.addr;
     let (refusing, _asked) = socks(None, 4).await;
     for (proxy, why) in [
         (Some(format!("socks5://bob:hunter2@{closed}")), "нет соединения с прокси: соединение отклонено"),
@@ -383,6 +399,7 @@ async fn connects_to_the_address_that_was_checked() {
     let h = direct_with(answers).start().await;
     let (_s, answer) = h.ask(&format!("CONNECT a.test:{port} HTTP/1.1\r\n\r\n")).await;
     assert!(answer.starts_with("HTTP/1.1 200"), "{answer}");
+    wait_for_hit(&hits).await;
     assert_eq!((lookups.load(SeqCst), hits.load(SeqCst)), (1, 1));
 }
 
@@ -397,13 +414,14 @@ async fn falls_back_to_the_next_address() {
     let h = direct_to(&["127.0.0.1", "::1"]).start().await;
     let (_s, answer) = h.ask(&format!("CONNECT a.test:{port} HTTP/1.1\r\n\r\n")).await;
     assert!(answer.starts_with("HTTP/1.1 200"), "{answer}");
+    wait_for_hit(&hits).await;
     assert_eq!(hits.load(SeqCst), 1);
 }
 
 #[tokio::test]
 async fn failures_are_told_apart() {
     let held = refusing(0).unwrap();
-    let closed = held.local_addr().unwrap().port();
+    let closed = held.addr.port();
     let connect = format!("CONNECT a.test:{closed} HTTP/1.1\r\n\r\n");
     for (setup, status, why) in [
         (direct_to(&["127.0.0.1"]), 502, "соединение отклонено"),
