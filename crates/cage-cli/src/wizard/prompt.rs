@@ -11,7 +11,7 @@ use inquire::{
 
 use super::{
     paths,
-    text::{fit, pad, split_list, wrap},
+    text::{fit, pad, split_list, table, wrap},
 };
 use crate::ui;
 
@@ -49,6 +49,13 @@ fn page_size() -> usize {
 /// Explanation printed between prompts.
 pub fn say(text: &str) {
     let _ = writeln!(anstream::stdout(), "{}", wrap(text, width()));
+}
+
+/// `label   value` rows that fit the terminal.
+pub fn show_table(rows: &[(String, String)]) {
+    for line in table(rows, width()) {
+        let _ = writeln!(anstream::stdout(), "{line}");
+    }
 }
 
 /// Help is shown in brackets, which take two columns.

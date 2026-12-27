@@ -78,6 +78,7 @@ pub fn setup_prompts() {
         theme.prompt_prefix = Styled::new("?").with_fg(InquireColor::DarkCyan);
         theme.answered_prompt_prefix = Styled::new(">").with_fg(InquireColor::DarkGreen);
     }
+    theme.canceled_prompt_indicator.content = "отмена";
     inquire::set_global_render_config(theme);
 }
 
