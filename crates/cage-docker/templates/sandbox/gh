@@ -1,0 +1,91 @@
+#!/bin/bash
+# Обёртка gh: берёт токен репозитория из ~/.git-credentials, где его хранит git.
+# Токен передаётся только через окружение: аргументы видны в списке процессов.
+set -u
+
+gh=/usr/bin/gh
+
+# Prints owner/repo in lower case for a repository on github.com, fails for
+# everything else. Accepts OWNER/REPO, HOST/OWNER/REPO, URLs and git@host:path.
+repo_key() {
+    local spec=$1 host path
+    case $spec in
+        *://*)
+            spec=${spec#*://}
+            spec=${spec%%[?#]*}
+            host=${spec%%/*}
+            path=${spec#*/}
+            host=${host##*@}
+            host=${host%:*}
+            ;;
+        *:*)
+            host=${spec%%:*}
+            host=${host##*@}
+            path=${spec#*:}
+            ;;
+        */*/*)
+            host=${spec%%/*}
+            path=${spec#*/}
+            ;;
+        *)
+            host=${GH_HOST:-github.com}
+            path=$spec
+            ;;
+    esac
+    host=${host,,}
+    [[ ${host#www.} == github.com || $host == ssh.github.com ]] || return 1
+    path=${path#/}
+    path=${path%/}
+    path=${path%.git}
+    [[ $path =~ ^[A-Za-z0-9._-]+/[A-Za-z0-9._-]+$ ]] || return 1
+    printf '%s' "${path,,}"
+}
+
+url_decode() {
+    local rest=$1 out='' byte
+    while [[ $rest =~ ^([^%]*)%([0-9A-Fa-f]{2})(.*)$ ]]; do
+        out+=${BASH_REMATCH[1]}
+        rest=${BASH_REMATCH[3]}
+        printf -v byte '%b' "\\x${BASH_REMATCH[2]}"
+        out+=$byte
+    done
+    printf '%s' "$out$rest"
+}
+
+# Prints the token stored for owner/repo. The first match wins, as in git.
+token_for() {
+    local want=$1 line password location key
+    while IFS= read -r line || [[ -n $line ]]; do
+        [[ ${line%$'\r'} =~ ^https://[^:@/]*:([^@/]+)@([^@]+)$ ]] || continue
+        password=${BASH_REMATCH[1]}
+        location=${BASH_REMATCH[2]}
+        key=$(repo_key "https://$location") || continue
+        if [[ $key == "$want" ]]; then
+            url_decode "$password"
+            return
+        fi
+    done 2>/dev/null <"${HOME:-}/.git-credentials"
+    return 1
+}
+
+# Prints the repository this call works with.
+current_repo() {
+    local args=("$@") i repo=''
+    for ((i = 0; i < $#; i++)); do
+        case ${args[i]} in
+            --) break ;;
+            -R | --repo) repo=${args[++i]-} ;;
+            -R=* | --repo=*) repo=${args[i]#*=} ;;
+            -R*) repo=${args[i]#-R} ;;
+            *) ;;
+        esac
+    done
+    repo=${repo:-${GH_REPO:-}}
+    repo=${repo:-$(git remote get-url origin 2>/dev/null)}
+    repo_key "$repo"
+}
+
+if [[ -z ${GH_TOKEN:-}${GITHUB_TOKEN:-} ]] && repo=$(current_repo "$@") && token=$(token_for "$repo"); then
+    export GH_TOKEN=$token
+fi
+exec "$gh" "$@"

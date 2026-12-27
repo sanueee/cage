@@ -1,0 +1,33 @@
+#!/bin/bash
+# Замена wl-paste: отдаёт изображение из буфера обмена хоста. Текст не
+# поддерживается намеренно.
+set -u
+
+refuse() {
+    echo 'wl-paste: в cage доступно только чтение изображения: wl-paste --type image/png' >&2
+    exit 1
+}
+fetch() {
+    # -q: a curlrc in the home directory must not change the request.
+    curl -q --silent --fail --noproxy '*' --max-time 60 "http://gate:18081/$1" && return
+    echo 'wl-paste: в буфере обмена хоста нет изображения или мост недоступен' >&2
+    exit 1
+}
+
+want=''
+while (($#)); do
+    case $1 in
+        --list-types | -l) want=targets ;;
+        --type | -t) want=${2-}; shift ;;
+        --type=*) want=${1#*=} ;;
+        --no-newline | -n) ;;
+        *) refuse ;;
+    esac
+    shift
+done
+
+case $want in
+    targets) fetch targets ;;
+    image/png | image) fetch png ;;
+    *) refuse ;;
+esac
