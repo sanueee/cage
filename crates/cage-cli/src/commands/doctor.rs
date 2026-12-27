@@ -128,7 +128,7 @@ fn check_config(app: &App, engine: Option<&EngineInfo>, r: &mut Report) -> Optio
     r.ok(format!("прочитан: {}", path.display()));
     let mut issues = validate::validate(&cfg, &app.paths);
     if let Some(engine) = engine {
-        issues.extend(preflight::limit_problems(&cfg, engine));
+        issues.extend(preflight::engine_problems(&cfg, engine));
     }
     for i in &issues {
         match i.severity {
@@ -198,7 +198,10 @@ async fn check_image(app: &App, cfg: &Config, docker: &Docker, session_alive: bo
         Ok(true) if !session_alive => {
             r.warn("контейнер остался от прерванной сессии, следующий cage start его удалит");
         }
-        Ok(true) => r.ok("контейнер работает"),
+        Ok(true) => match preflight::check_isolation(docker, app, cfg).await {
+            Ok(()) => r.ok("контейнер работает"),
+            Err(e) => r.fail(e),
+        },
         Ok(false) => r.ok("контейнер не запущен"),
         Err(e) => r.fail(e),
     }

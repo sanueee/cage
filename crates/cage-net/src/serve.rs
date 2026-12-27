@@ -19,7 +19,7 @@ use std::{
 };
 
 use bytes::Bytes;
-use cage_core::{ProxyEndpoint, Route, Router, Target};
+use cage_core::{ProxyEndpoint, Route, Router, Target, ssrf};
 use http_body_util::{Either, Full};
 use hyper::{
     HeaderMap, Method, Request, Response, StatusCode, Uri, Version,
@@ -107,9 +107,15 @@ impl Server {
     async fn open(&self, target: &Target) -> Result<(Counted<TcpStream>, Flow), Refusal> {
         let decision = self.router.decide(&target.host);
         let route = decision.route;
+        // A rule written for this very destination is the user's permission.
+        let local = if decision.rule.is_none() { ssrf::check_unresolved(&target.host).err() } else { None };
         let mut flow = Flow::start(self.events.clone(), self.next_id(), target, decision);
         let connected = match (route, &self.proxy) {
             (Route::Direct, _) => self.direct.connect(target, self.connect_timeout).await.map_err(direct_failure),
+            (Route::Proxy, _) if let Some(why) = local => Err(Refusal(
+                StatusCode::FORBIDDEN,
+                format!("{why}: через прокси его открывает только явное правило в routing.proxy"),
+            )),
             (Route::Proxy, Some(p)) => socks::connect(p, target, self.connect_timeout).await.map_err(socks_failure),
             (Route::Proxy, None) => Err(Refusal(StatusCode::BAD_GATEWAY, "прокси не настроен".into())),
         };

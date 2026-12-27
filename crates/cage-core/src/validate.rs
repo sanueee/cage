@@ -8,7 +8,7 @@ use std::{
 };
 
 use crate::{
-    config::{AgentMode, Config, Isolation, Provider},
+    config::{AgentMode, Config, Isolation, Module, Provider},
     paths::{Paths, expand_home, home_dir},
     routing::{Pattern, Router},
     secret::SecretRef,
@@ -105,6 +105,12 @@ fn check_environment(cfg: &Config, r: &mut Report) {
         r.error("environment.base", "некорректное имя образа Docker");
     } else if !["debian", "ubuntu"].iter().any(|d| e.base.contains(d)) {
         r.warn("environment.base", "пакеты ставятся через apt, образ должен быть основан на Debian или Ubuntu");
+    }
+    if e.base.contains("ubuntu") && e.modules.contains(&Module::Chromium) {
+        r.warn(
+            "environment.modules",
+            "в Ubuntu chromium ставится только через snap и в контейнере не работает, возьми debian",
+        );
     }
     for (key, v) in [("node", &e.versions.node), ("go", &e.versions.go), ("rust", &e.versions.rust)] {
         if !is_version(v) {

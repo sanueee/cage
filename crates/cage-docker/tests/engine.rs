@@ -186,6 +186,31 @@ async fn state_of_the_container() {
 }
 
 #[tokio::test]
+async fn finds_a_way_around_the_bridge() {
+    const HEAD: &str = "Iface\tDestination\tGateway \tFlags\tRefCnt\tUse\tMetric\tMask\t\tMTU\tWindow\tIRTT\n";
+    const SUBNET: &str = "eth0\t000013AC\t00000000\t0001\t0\t0\t0\t0000FFFF\t0\t0\t0\n";
+    const DEFAULT: &str = "eth0\t00000000\t010013AC\t0003\t0\t0\t0\t00000000\t0\t0\t0\n";
+    let v6 = |prefix: &str, hop: &str, flags: &str, dev: &str| {
+        let zero = "0".repeat(32);
+        format!("{zero} {prefix} {zero} 00 {hop:0>32} ffffffff 00000001 00000000 {flags} {dev:>8}\n")
+    };
+    let refused = v6("00", "0", "00200200", "lo");
+    let opened = v6("00", "fd000000000000000000000000000001", "00450003", "eth0");
+    let subnet = v6("40", "0", "00000001", "eth0");
+    for (table, leaks) in [
+        (format!("{HEAD}{SUBNET}"), false),
+        (format!("{HEAD}{SUBNET}{subnet}{refused}"), false),
+        (format!("{HEAD}{DEFAULT}{SUBNET}"), true),
+        (format!("{HEAD}{SUBNET}{refused}{opened}"), true),
+    ] {
+        let fake = Fake::new(&table, "", 0);
+        assert_eq!(fake.docker.has_default_route(&profile()).await.unwrap(), leaks, "{table}");
+    }
+    // Not being able to look is not the same as finding nothing.
+    assert!(Fake::new("", "no such file", 1).docker.has_default_route(&profile()).await.is_err());
+}
+
+#[tokio::test]
 async fn exec_keeps_arguments_and_the_exit_code() {
     let fake = Fake::new("", "", 42);
     let argv = ["run-agent", "claude", "--tty", "a  b; id"].map(String::from);

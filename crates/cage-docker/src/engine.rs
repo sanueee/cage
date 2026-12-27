@@ -182,6 +182,15 @@ impl Docker {
         Ok(!self.run("ps", cmd, None).await?.trim().is_empty())
     }
 
+    /// Whether the sandbox has a route to somewhere besides its own network.
+    /// Reads the tables of the kernel, so nothing is sent anywhere.
+    pub async fn has_default_route(&self, p: &ProfileName) -> Result<bool, EngineError> {
+        // Without IPv6 there is no second file.
+        let script = "cat /proc/net/route && { cat /proc/net/ipv6_route 2>/dev/null || true; }";
+        let cmd = self.command(["exec", &p.project(), "/bin/bash", "-c", script]);
+        Ok(self.run("exec", cmd, None).await?.lines().any(is_default_route))
+    }
+
     /// Interactive sessions currently open in the sandbox.
     pub async fn open_terminals(&self, p: &ProfileName) -> Result<usize, EngineError> {
         let cmd = self.command(["container", "inspect", "--format", "{{json .ExecIDs}}", &p.project()]);
@@ -313,6 +322,22 @@ fn classify(command: &str, stderr: &str) -> EngineError {
         tail
     };
     EngineError::Failed { command: command.into(), message }
+}
+
+/// A line of `/proc/net/route` or `/proc/net/ipv6_route` that leads anywhere.
+fn is_default_route(line: &str) -> bool {
+    const REJECT: u32 = 0x200;
+    let fields: Vec<_> = line.split_whitespace().collect();
+    let (default, flags) = match fields[..] {
+        // Destination, prefix, source, its prefix, next hop, metric, two
+        // counters, flags, device.
+        [dst, prefix, _, _, _, _, _, _, flags, _] => (dst.len() == 32 && prefix == "00", flags),
+        // Device, destination, gateway, flags, three counters, mask, ...
+        [_, _, _, flags, _, _, _, mask, ..] => (mask == "00000000", flags),
+        _ => (false, ""),
+    };
+    // The kernel keeps an IPv6 default route that refuses everything.
+    default && u32::from_str_radix(flags, 16).is_ok_and(|f| f & REJECT == 0)
 }
 
 fn is_missing(e: &EngineError) -> bool {

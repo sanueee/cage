@@ -25,15 +25,13 @@ pub async fn run(app: &App, args: StartArgs) -> anyhow::Result<ExitCode> {
     let cfg = preflight::checked_config(app)?;
     let docker = Docker::locate()?;
     let engine = docker.info().await?;
-    let limits = preflight::limit_problems(&cfg, &engine);
-    preflight::print_issues(&limits);
-    if validate::has_errors(&limits) {
+    let problems = preflight::engine_problems(&cfg, &engine);
+    preflight::print_issues(&problems);
+    if validate::has_errors(&problems) {
         anyhow::bail!("поправь лимиты: cage configure --profile {}", app.profile);
     }
 
-    if session::is_alive(app, &cfg).await.is_some() {
-        anyhow::bail!("профиль `{0}` уже запущен, второй терминал открывает cage attach --profile {0}", app.profile);
-    }
+    refuse_second_session(app, &cfg).await?;
     if docker.is_running(&app.profile).await? {
         ui::warn("найден контейнер от прерванной сессии, удаляю его");
         docker.down(&app.profile).await?;
@@ -62,6 +60,8 @@ pub async fn run(app: &App, args: StartArgs) -> anyhow::Result<ExitCode> {
     #[cfg(unix)]
     let _ = rlimit::increase_nofile_limit(8192);
 
+    // The questions above may have waited for an answer for hours.
+    refuse_second_session(app, &cfg).await?;
     let mut signals = Signals::listen()?;
     ui::title("Запуск");
     let session = Session::open(app, &docker, &cfg, picked.as_ref()).await?;
@@ -71,6 +71,15 @@ pub async fn run(app: &App, args: StartArgs) -> anyhow::Result<ExitCode> {
     let code = result?;
     ui::ok("сессия завершена, контейнер и мосты остановлены");
     Ok(code)
+}
+
+/// A second session of the same profile would replace the container of the
+/// first one.
+async fn refuse_second_session(app: &App, cfg: &Config) -> anyhow::Result<()> {
+    if session::is_alive(app, cfg).await.is_some() {
+        anyhow::bail!("профиль `{0}` уже запущен, второй терминал открывает cage attach --profile {0}", app.profile);
+    }
+    Ok(())
 }
 
 /// Offers to build a missing or outdated image. `false` means the user
@@ -112,7 +121,10 @@ async fn run_session(
     session.describe();
     let build_dir = app.paths.build_dir(&app.profile);
     tokio::select! {
-        up = session.up(&build_dir) => up?,
+        up = async {
+            session.up(&build_dir).await?;
+            preflight::check_isolation(docker, app, cfg).await
+        } => up?,
         _ = signals.next() => anyhow::bail!("запуск прерван"),
     }
     ui::ok(format!("контейнер {} работает", app.profile.project()));

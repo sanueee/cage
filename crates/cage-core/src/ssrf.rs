@@ -8,6 +8,8 @@
 
 use std::net::{IpAddr, Ipv4Addr, Ipv6Addr};
 
+use crate::target::Host;
+
 #[derive(Debug, Clone, Copy, PartialEq, Eq, thiserror::Error)]
 pub enum Blocked {
     #[error("loopback-адрес хоста")]
@@ -22,6 +24,8 @@ pub enum Blocked {
     Multicast,
     #[error("служебный или зарезервированный адрес")]
     Reserved,
+    #[error("имя из локальной сети")]
+    LocalName,
 }
 
 /// `Ok(())` only for globally routable unicast addresses.
@@ -34,6 +38,25 @@ pub fn check(ip: IpAddr) -> Result<(), Blocked> {
 
 pub fn is_global(ip: IpAddr) -> bool {
     check(ip).is_ok()
+}
+
+/// For the `proxy` route, where names are not resolved here. A proxy client on
+/// the user's own computer (Clash, v2ray) often sends local addresses straight
+/// to the LAN, which would lead the sandbox around the filter. Refuses what
+/// cannot be on the internet: local addresses and names that have no meaning
+/// in public DNS.
+pub fn check_unresolved(host: &Host) -> Result<(), Blocked> {
+    let Host::Domain(name) = host else {
+        return host.ip().map_or(Ok(()), check);
+    };
+    let zone = |z: &str| name.strip_suffix(z).is_some_and(|rest| rest.is_empty() || rest.ends_with('.'));
+    if zone("localhost") {
+        Err(Blocked::Loopback)
+    } else if !name.contains('.') || ["local", "internal", "home.arpa"].into_iter().any(zone) {
+        Err(Blocked::LocalName)
+    } else {
+        Ok(())
+    }
 }
 
 fn check_v4(ip: Ipv4Addr) -> Result<(), Blocked> {
@@ -179,6 +202,28 @@ mod tests {
             "2a00:1450::1",
         ] {
             assert_eq!(check(ip(addr)), Ok(()), "{addr}");
+        }
+    }
+
+    #[test]
+    fn refuses_local_destinations_without_resolving() {
+        let check = |raw: &str| check_unresolved(&Host::parse(raw).unwrap());
+        for (raw, why) in [
+            ("127.1", Blocked::Loopback),
+            ("[::1]", Blocked::Loopback),
+            ("192.168.1.1", Blocked::Private),
+            ("169.254.169.254", Blocked::LinkLocal),
+            ("LocalHost.", Blocked::Loopback),
+            ("app.localhost", Blocked::Loopback),
+            ("router", Blocked::LocalName),
+            ("nas.local", Blocked::LocalName),
+            ("host.docker.internal", Blocked::LocalName),
+            ("nas.home.arpa", Blocked::LocalName),
+        ] {
+            assert_eq!(check(raw), Err(why), "{raw}");
+        }
+        for raw in ["1.1.1.1", "example.com", "notlocal.com", "local.example.com", "mylocalhost.net"] {
+            assert_eq!(check(raw), Ok(()), "{raw}");
         }
     }
 

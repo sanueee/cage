@@ -32,9 +32,12 @@ pub fn render(cfg: &Config, ids: HostIds, has_wrappers: bool) -> String {
     if !cfg.environment.dockerfile.trim().is_empty() {
         steps.push(format!("# Инструкции из environment.dockerfile.\n{}", fragment(&cfg.environment.dockerfile)));
     }
+    // COPY --chmod gives the parent folders it creates the mode of the file,
+    // and nobody but root could enter `/opt/cage`.
     steps.push(format!(
         "# Дальше только файлы cage: после чужих инструкций, чтобы те их не задели.\n\
-         USER root\nWORKDIR /\n{SHELL}\nENTRYPOINT []"
+         USER root\nWORKDIR /\n{SHELL}\nENTRYPOINT []\n\
+         RUN install -d -m 0755 /opt/cage /opt/cage/bin"
     ));
     steps.push(user(&cfg.container.user, ids));
     steps.push(cage_files(&modules, cfg.git.per_repo_tokens, has_wrappers));

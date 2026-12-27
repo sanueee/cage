@@ -4,6 +4,7 @@
 use anyhow::bail;
 use cage_core::{
     Config,
+    config::Isolation,
     validate::{self, Issue, Severity},
 };
 use cage_docker::{Artifacts, Docker, EngineInfo, HostIds};
@@ -67,9 +68,30 @@ pub async fn image_state(docker: &Docker, app: &App, wanted: &Artifacts) -> anyh
     })
 }
 
-/// Limits Docker would refuse with a cryptic message, or silently exceed.
-pub fn limit_problems(cfg: &Config, engine: &EngineInfo) -> Vec<Issue> {
+/// The promise of `isolation = "strict"`, checked on the running container
+/// instead of trusted: container engines differ in how they build networks.
+pub async fn check_isolation(docker: &Docker, app: &App, cfg: &Config) -> anyhow::Result<()> {
+    if cfg.network.isolation == Isolation::Strict && docker.has_default_route(&app.profile).await? {
+        bail!("из контейнера есть выход в сеть мимо моста, хотя network.isolation = \"strict\"");
+    }
+    Ok(())
+}
+
+/// Limits Docker would refuse with a cryptic message, or silently exceed, and
+/// engines with a known hole in the isolation.
+pub fn engine_problems(cfg: &Config, engine: &EngineInfo) -> Vec<Issue> {
     let mut out = Vec::new();
+    // Docker Desktop has its own resolver and was never affected.
+    if leaks_dns(&engine.server_version) && !engine.platform.contains("Docker Desktop") {
+        out.push(Issue {
+            severity: Severity::Warning,
+            key: "docker".into(),
+            message: format!(
+                "версия {} выпускает DNS-запросы из закрытой сети (CVE-2024-29018), обнови до 25.0.5 или новее",
+                engine.server_version
+            ),
+        });
+    }
     if cfg.resources.cpus > f64::from(engine.cpus) {
         out.push(Issue {
             severity: Severity::Error,
@@ -91,9 +113,27 @@ pub fn limit_problems(cfg: &Config, engine: &EngineInfo) -> Vec<Issue> {
     out
 }
 
+/// The fix also went into 23.0.11, which this check does not know about.
+fn leaks_dns(version: &str) -> bool {
+    let mut parts = version.split(['.', '-', '+']).map_while(|p| p.parse::<u32>().ok());
+    let version = [parts.next(), parts.next(), parts.next()].map(Option::unwrap_or_default);
+    // A version nobody can read is not a reason to scare anyone.
+    version[0] != 0 && version < [25, 0, 5]
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn old_engines_leak_dns() {
+        for v in ["20.10.24", "24.0.9", "25.0.4", "25.0.3-1"] {
+            assert!(leaks_dns(v), "{v}");
+        }
+        for v in ["25.0.5", "26.0.0", "28.1.1+1", "29.0.0-rc.1", "dev", ""] {
+            assert!(!leaks_dns(v), "{v}");
+        }
+    }
 
     #[test]
     fn limits_are_compared_with_the_engine() {
@@ -105,10 +145,10 @@ mod tests {
             memory_bytes: 8 << 30,
         };
         let mut cfg = Config::default();
-        assert!(limit_problems(&cfg, &engine).is_empty());
+        assert!(engine_problems(&cfg, &engine).is_empty());
         cfg.resources.cpus = 4.5;
         cfg.resources.memory = "16g".into();
-        let keys: Vec<_> = limit_problems(&cfg, &engine).into_iter().map(|i| (i.severity, i.key)).collect();
+        let keys: Vec<_> = engine_problems(&cfg, &engine).into_iter().map(|i| (i.severity, i.key)).collect();
         assert_eq!(keys, [(Severity::Error, "resources.cpus".into()), (Severity::Warning, "resources.memory".into())]);
     }
 }

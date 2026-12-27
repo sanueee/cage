@@ -37,7 +37,9 @@ refuse "the host itself is unreachable" bash -c 'timeout 3 bash -c "exec 3<>/dev
 check "proxied https works" test "$(status https://api.ipify.org)" = 200
 check "direct https works" test "$(status https://example.com)" = 200
 check "plain http works" test "$(status http://example.com)" = 200
-printf '    metadata -> %s, loopback -> %s\n' "$(status http://169.254.169.254/)" "$(connect_status https://127.0.0.1:22/)"
+check "cloud metadata is refused" test "$(status http://169.254.169.254/)" = 403
+check "loopback of the host is refused" test "$(connect_status https://127.0.0.1:22/)" = 403
+check "local names are refused" test "$(connect_status https://host.docker.internal:22/)" = 403
 
 echo "--- secrets"
 refuse "no session token in the environment" bash -c 'env | grep -i token'
@@ -51,6 +53,10 @@ check "login shells keep the wrappers" bash -lc 'command -v fake-agent | grep -q
 check "gh wrapper runs gh" gh --version
 
 echo "--- clipboard"
+check "xclip is the wrapper" bash -c 'command -v xclip | grep -q /opt/cage/bin'
+# The runner has no clipboard, so the host bridge itself answers 503. Getting
+# that answer means the gate has passed the request on with the right token.
+check "the clipboard bridge answers" test "$(curl -s -m 5 --noproxy '*' -o /dev/null -w '%{http_code}' http://gate:18081/targets)" = 503
 refuse "text cannot be read" xclip -selection clipboard -o
 refuse "nothing can be written" bash -c 'echo x | xclip -selection clipboard'
 

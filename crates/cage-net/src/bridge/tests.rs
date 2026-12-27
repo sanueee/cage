@@ -28,10 +28,12 @@ struct Setup {
 }
 
 impl Setup {
-    /// `*.direct.test` always goes directly; everything else follows `default`.
+    /// `*.direct.test` always goes directly, `nas.local` through the proxy;
+    /// everything else follows `default`.
     async fn start(self) -> Harness {
         let token = GateToken::random();
-        let routing = Routing { default: self.default, proxy: vec![], direct: vec!["*.direct.test".into()] };
+        let routing =
+            Routing { default: self.default, proxy: vec!["nas.local".into()], direct: vec!["*.direct.test".into()] };
         let cfg = BridgeConfig {
             bind: LOCAL,
             port: 0,
@@ -193,6 +195,21 @@ async fn tunnels_through_the_proxy_without_resolving() {
         assert_eq!((e.id, e.route, e.target.as_str()), (events[0].id, Some(Route::Proxy), "example.com:443"));
     }
     assert_eq!((events[2].up, events[2].down, &events[2].reason), (5, 5, &None));
+}
+
+#[tokio::test]
+async fn proxy_gets_local_destinations_only_by_an_explicit_rule() {
+    let (proxy, mut asked) = socks(Some(server("127.0.0.1", echo).await), 0).await;
+    let mut h = proxied(proxy).start().await;
+    for host in ["127.0.0.1", "[::1]", "192.168.1.1", "0xa9fea9fe", "localhost", "router", "tv.local"] {
+        let (_, answer) = h.ask(&format!("CONNECT {host}:80 HTTP/1.1\r\n\r\n")).await;
+        assert!(answer.starts_with("HTTP/1.1 403"), "{host}: {answer}");
+        assert!(h.story().await.reason.unwrap().contains("routing.proxy"));
+    }
+    assert!(asked.try_recv().is_err(), "nothing was asked of the proxy");
+    let (_, answer) = h.ask("CONNECT nas.local:80 HTTP/1.1\r\n\r\n").await;
+    assert!(answer.starts_with("HTTP/1.1 200"), "{answer}");
+    assert_eq!(asked.recv().await.unwrap(), b"\x03\x09nas.local\x00\x50");
 }
 
 #[tokio::test]

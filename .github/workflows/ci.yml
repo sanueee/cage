@@ -23,7 +23,7 @@ jobs:
         os: [ubuntu-latest, macos-latest, windows-latest]
     runs-on: ${{ matrix.os }}
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@v7
       - run: rustup toolchain install stable --profile minimal -c clippy,rustfmt && rustup default stable
       - run: cargo fmt --all --check
         if: matrix.os == 'ubuntu-latest'
@@ -36,7 +36,9 @@ jobs:
   docker:
     runs-on: ubuntu-latest
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@v7
       - run: rustup toolchain install stable --profile minimal && rustup default stable
       - run: cargo build --locked
       - run: tests/docker-smoke.sh target/debug/cage
+      - run: tests/docker-modules.sh target/debug/cage
+        if: ${{ !cancelled() }}
