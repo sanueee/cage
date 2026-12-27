@@ -13,12 +13,12 @@ use crate::wizard::{
 
 pub fn edit(cfg: &mut Config) -> anyhow::Result<()> {
     prompt::say(
-        "Перед запуском этих команд cage проверит, что IP в контейнере тот же, что ты подтвердил на старте. \
-         Сама программа ставится в разделе «Инструменты».",
+        "Before one of these commands runs, cage checks that the IP in the container is the one you confirmed at \
+         startup. The program itself is installed in the Tools section.",
     );
     while let Some(pick) = {
         let lines: Vec<_> = cfg.agents.iter().map(agent_line).collect();
-        prompt::list_menu("Агенты:", &lines, "Добавить команду")?
+        prompt::list_menu("Agents:", &lines, "Add a command")?
     } {
         match pick {
             ListPick::Done => break,
@@ -44,22 +44,22 @@ pub fn edit(cfg: &mut Config) -> anyhow::Result<()> {
 fn ask(cfg: &Config, index: Option<usize>) -> anyhow::Result<Option<Agent>> {
     let old = index.map(|i| &cfg.agents[i]);
     let check = |s: &str| check_name(cfg, index, s, None);
-    let help = "Имя команды без пути, например claude";
-    let Some(command) = prompt::text("Команда:", old.map_or("", |a| &a.command), help, check)? else {
+    let help = "Command name without a path, for example claude";
+    let Some(command) = prompt::text("Command:", old.map_or("", |a| &a.command), help, check)? else {
         return Ok(None);
     };
 
     let modes = vec![
-        (AgentMode::Wrap, "wrap".into(), "проверка выполняется сама при каждом запуске".into()),
-        (AgentMode::Block, "block".into(), "обычный запуск запрещён, только run-agent или короткое имя".into()),
+        (AgentMode::Wrap, "wrap".into(), "the check runs on its own at every launch".into()),
+        (AgentMode::Block, "block".into(), "a plain launch is refused, only run-agent or the short name works".into()),
     ];
     let start = usize::from(old.is_some_and(|a| a.mode == AgentMode::Block));
-    let Some(mode) = prompt::choose("Режим:", modes, start)? else { return Ok(None) };
+    let Some(mode) = prompt::choose("Mode:", modes, start)? else { return Ok(None) };
 
     let check = |s: &str| if s.is_empty() { Ok(()) } else { check_name(cfg, index, &command, Some(s)) };
-    let help = "Запускает команду через проверку сети. Пустая строка: не нужно";
+    let help = "Runs the command through the network check. Empty line: not needed";
     let initial = old.and_then(|a| a.alias.as_deref()).unwrap_or("");
-    let Some(alias) = prompt::text("Короткое имя:", initial, help, check)? else { return Ok(None) };
+    let Some(alias) = prompt::text("Short name:", initial, help, check)? else { return Ok(None) };
     let alias = (!alias.is_empty()).then_some(alias);
     Ok(Some(Agent { command, mode, alias }))
 }

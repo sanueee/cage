@@ -50,7 +50,7 @@ pub fn title(msg: impl Display) {
     let _ = writeln!(anstream::stdout(), "\n{}", paint(ACCENT.bold(), msg));
 }
 
-/// `2/7  Папки` heading of a wizard step with a one-line explanation.
+/// `2/7  Folders` heading of a wizard step with a one-line explanation.
 pub fn step(n: usize, total: usize, name: &str, hint: &str) {
     let _ = writeln!(anstream::stdout(), "\n{}  {}", paint(ACCENT, format!("{n}/{total}")), paint(BOLD, name));
     let _ = writeln!(anstream::stdout(), "{}", paint(DIM, hint));
@@ -61,7 +61,7 @@ pub fn require_terminal() -> anyhow::Result<()> {
     if std::io::stdin().is_terminal() && std::io::stdout().is_terminal() {
         Ok(())
     } else {
-        anyhow::bail!("этой команде нужен интерактивный терминал")
+        anyhow::bail!("this command needs an interactive terminal")
     }
 }
 
@@ -78,7 +78,7 @@ pub fn setup_prompts() {
         theme.prompt_prefix = Styled::new("?").with_fg(InquireColor::DarkCyan);
         theme.answered_prompt_prefix = Styled::new(">").with_fg(InquireColor::DarkGreen);
     }
-    theme.canceled_prompt_indicator.content = "отмена";
+    theme.canceled_prompt_indicator.content = "canceled";
     inquire::set_global_render_config(theme);
 }
 
@@ -93,7 +93,7 @@ pub fn answered<T>(result: inquire::error::InquireResult<T>) -> anyhow::Result<O
 }
 
 pub fn bytes(n: u64) -> String {
-    const UNITS: [&str; 5] = ["Б", "КБ", "МБ", "ГБ", "ТБ"];
+    const UNITS: [&str; 5] = ["B", "KB", "MB", "GB", "TB"];
     let mut value = n as f64;
     let mut unit = 0;
     while value >= 1024.0 && unit + 1 < UNITS.len() {
@@ -110,9 +110,10 @@ pub fn bytes(n: u64) -> String {
 pub fn duration(d: Duration) -> String {
     let ms = d.as_millis();
     match ms {
-        0..1000 => format!("{ms} мс"),
-        1000..60_000 => format!("{:.1} с", d.as_secs_f32()),
-        _ => format!("{}:{:02} мин", d.as_secs() / 60, d.as_secs() % 60),
+        0..1000 => format!("{ms} ms"),
+        1000..60_000 => format!("{:.1} s", d.as_secs_f32()),
+        60_000..3_600_000 => format!("{}:{:02} min", d.as_secs() / 60, d.as_secs() % 60),
+        _ => format!("{}:{:02} h", d.as_secs() / 3600, d.as_secs() / 60 % 60),
     }
 }
 
@@ -122,12 +123,14 @@ mod tests {
 
     #[test]
     fn human_units() {
-        assert_eq!(bytes(0), "0 Б");
-        assert_eq!(bytes(1023), "1023 Б");
-        assert_eq!(bytes(1536), "1.5 КБ");
-        assert_eq!(bytes(300 << 20), "300 МБ");
-        assert_eq!(duration(Duration::from_millis(87)), "87 мс");
-        assert_eq!(duration(Duration::from_millis(1250)), "1.2 с");
-        assert_eq!(duration(Duration::from_secs(125)), "2:05 мин");
+        assert_eq!(bytes(0), "0 B");
+        assert_eq!(bytes(1023), "1023 B");
+        assert_eq!(bytes(1536), "1.5 KB");
+        assert_eq!(bytes(300 << 20), "300 MB");
+        assert_eq!(duration(Duration::from_millis(87)), "87 ms");
+        assert_eq!(duration(Duration::from_millis(1250)), "1.2 s");
+        assert_eq!(duration(Duration::from_secs(125)), "2:05 min");
+        assert_eq!(duration(Duration::from_secs(3599)), "59:59 min");
+        assert_eq!(duration(Duration::from_secs(6059)), "1:40 h");
     }
 }

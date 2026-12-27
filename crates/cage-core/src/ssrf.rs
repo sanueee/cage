@@ -12,19 +12,19 @@ use crate::target::Host;
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq, thiserror::Error)]
 pub enum Blocked {
-    #[error("loopback-адрес хоста")]
+    #[error("loopback address of the host")]
     Loopback,
-    #[error("адрес локальной сети")]
+    #[error("local network address")]
     Private,
-    #[error("link-local адрес (в том числе cloud metadata)")]
+    #[error("link-local address (including cloud metadata)")]
     LinkLocal,
-    #[error("адрес операторского NAT (100.64.0.0/10)")]
+    #[error("carrier-grade NAT address (100.64.0.0/10)")]
     SharedNat,
-    #[error("multicast или broadcast адрес")]
+    #[error("multicast or broadcast address")]
     Multicast,
-    #[error("служебный или зарезервированный адрес")]
+    #[error("special-purpose or reserved address")]
     Reserved,
-    #[error("имя из локальной сети")]
+    #[error("local network name")]
     LocalName,
 }
 

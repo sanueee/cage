@@ -1,161 +1,163 @@
 # cage
 
-Изолированная Linux-песочница для CLI-инструментов и AI-агентов. Работает на macOS и Windows поверх Docker, управляется одним бинарником.
+**[EN] English** | [[RU] Русский](README.ru.md)
+
+An isolated Linux sandbox for CLI tools and AI agents. Runs on macOS and Windows on top of Docker and ships as a single binary.
 
 ```text
-cage init      пошаговый мастер: папки, инструменты, прокси, маршруты
-cage start     проверка прокси, подтверждение, терминал внутри контейнера
+cage init      step-by-step wizard: folders, tools, proxy, routes
+cage start     proxy check, confirmation, a terminal inside the container
 ```
 
-Агент внутри `cage` видит только те папки, которые ты разрешил, и выходит в сеть только через мост на твоём компьютере. Обойти мост нельзя: у контейнера нет другого маршрута наружу.
+An agent inside `cage` sees only the folders you allowed and reaches the network only through a bridge on your computer. The bridge cannot be bypassed: the container has no other route out.
 
-## Содержание
+## Contents
 
-- [Как это устроено](#как-это-устроено)
-- [Установка](#установка)
-- [Первый запуск](#первый-запуск)
-- [Команды](#команды)
-- [Конфигурация](#конфигурация)
-- [Примеры профилей](#примеры-профилей)
-- [Модель безопасности](#модель-безопасности)
-- [Git и отдельный токен на каждый репозиторий](#git-и-отдельный-токен-на-каждый-репозиторий)
-- [Картинки из буфера обмена](#картинки-из-буфера-обмена)
-- [Если что-то не работает](#если-что-то-не-работает)
-- [Разработка](#разработка)
+- [How it works](#how-it-works)
+- [Installation](#installation)
+- [First run](#first-run)
+- [Commands](#commands)
+- [Configuration](#configuration)
+- [Example profiles](#example-profiles)
+- [Security model](#security-model)
+- [Git and a separate token for every repository](#git-and-a-separate-token-for-every-repository)
+- [Images from the clipboard](#images-from-the-clipboard)
+- [Troubleshooting](#troubleshooting)
+- [Development](#development)
 
-## Как это устроено
+## How it works
 
 ```text
-          Docker                                     твой компьютер
+          Docker                                      your computer
 +-----------------------------+        +---------------------------------------+
 |  sandbox          gate      |        |  cage start                           |
-|  bash, агент --> HAProxy ---|------->|  мост --+--> SOCKS5 --> интернет      |
-|  (сети нет)      (токен)    |        |         +--> напрямую, если разрешено |
+|  bash, agent --> HAProxy ---|------->|  bridge --+--> SOCKS5 --> internet    |
+|  (no network)    (token)    |        |           +--> direct, if allowed     |
 +-----------------------------+        +---------------------------------------+
 ```
 
-- **sandbox** это твой контейнер. Он подключён к внутренней сети Docker, из которой нет выхода.
-- **gate** это маленький контейнер-шлюз. Он умеет только передавать соединения мосту и подписывает их токеном сессии. Sandbox этого токена не видит.
-- **мост** живёт в процессе `cage start`. Он выбирает маршрут по твоим правилам, ведёт журнал и держит у себя логин и пароль прокси. Закрылась сессия, закрылся и мост.
+- **sandbox** is your container. It is attached to an internal Docker network that has no way out.
+- **gate** is a small gateway container. All it can do is pass connections to the bridge, signing them with the session token. The sandbox never sees that token.
+- **The bridge** lives in the `cage start` process. It picks a route by your rules, keeps a log and holds the proxy login and password. When the session ends, the bridge is gone too.
 
-## Установка
+## Installation
 
-Нужен Docker с Linux-контейнерами и Compose v2.
+You need Docker with Linux containers and Compose v2.
 
-### macOS (Apple Silicon и Intel)
+### macOS (Apple Silicon and Intel)
 
-1. Установи [Docker Desktop](https://docs.docker.com/desktop/setup/install/mac-install/) или [OrbStack](https://orbstack.dev) и запусти его.
-2. Скачай архив для своего процессора со страницы [Releases](https://github.com/sanueee/cage/releases): `aarch64-apple-darwin` для Apple Silicon, `x86_64-apple-darwin` для Intel.
-3. Распакуй и положи в `PATH`:
+1. Install [Docker Desktop](https://docs.docker.com/desktop/setup/install/mac-install/) or [OrbStack](https://orbstack.dev) and start it.
+2. Download the archive for your processor from [Releases](https://github.com/sanueee/cage/releases): `aarch64-apple-darwin` for Apple Silicon, `x86_64-apple-darwin` for Intel.
+3. Unpack it and put the binary in your `PATH`:
 
    ```sh
    tar xzf cage-aarch64-apple-darwin.tar.gz
    sudo mv cage /usr/local/bin/
    ```
 
-4. Бинарник не подписан сертификатом Apple. Если macOS не даёт его запустить, сними карантин: `xattr -d com.apple.quarantine /usr/local/bin/cage`.
+4. The binary is not signed with an Apple certificate. If macOS refuses to run it, remove the quarantine flag: `xattr -d com.apple.quarantine /usr/local/bin/cage`.
 
-### Windows 10 и 11
+### Windows 10 and 11
 
-1. Установи [Docker Desktop](https://docs.docker.com/desktop/setup/install/windows-install/) с бэкендом WSL2 и запусти его.
-2. Скачай `cage-x86_64-pc-windows-msvc.zip` со страницы [Releases](https://github.com/sanueee/cage/releases) и распакуй, например, в `C:\Tools\cage`.
-3. Добавь эту папку в `PATH`: Параметры, Система, О системе, Дополнительные параметры системы, Переменные среды.
-4. Запускай `cage` в Windows Terminal, а не внутри WSL: мост должен работать в самой Windows, иначе контейнер его не найдёт.
+1. Install [Docker Desktop](https://docs.docker.com/desktop/setup/install/windows-install/) with the WSL2 backend and start it.
+2. Download `cage-x86_64-pc-windows-msvc.zip` from [Releases](https://github.com/sanueee/cage/releases) and unpack it, for example to `C:\Tools\cage`.
+3. Add that folder to `PATH`: Settings, System, About, Advanced system settings, Environment Variables.
+4. Run `cage` in Windows Terminal, not inside WSL: the bridge has to run in Windows itself, otherwise the container will not find it.
 
-### Из исходников
+### From source
 
-Нужен [Rust](https://rustup.rs) 1.88 или новее, на Windows ещё Build Tools для Visual Studio.
+You need [Rust](https://rustup.rs) 1.88 or newer, and on Windows also Build Tools for Visual Studio.
 
 ```sh
 cargo install --locked --git https://github.com/sanueee/cage cage-cli
 ```
 
-Проверка установки: `cage doctor`.
+To check the installation, run `cage doctor`.
 
-## Первый запуск
+## First run
 
 ```sh
-cage init     # ответить на вопросы мастера
-cage start    # выбрать прокси, подтвердить, работать
+cage init     # answer the questions of the wizard
+cage start    # pick a proxy, confirm, work
 ```
 
-Мастер в конце предложит собрать образ. Первая сборка скачивает пакеты и занимает несколько минут, дальше образ берётся готовым.
+At the end the wizard offers to build the image. The first build downloads packages and takes several minutes, after that the image is reused.
 
-При запуске `cage` проверяет последний прокси, показывает внешний IP и предупреждает, если он изменился. Запуск всегда нужно подтвердить клавишей `y`. Enter ничего не запускает, чтобы сессия не началась случайно.
+On start `cage` checks the last proxy, shows the external IP and warns you if it has changed. Every start has to be confirmed with the `y` key. Enter starts nothing, so a session cannot begin by accident.
 
-## Команды
+## Commands
 
-| Команда | Что делает |
+| Command | What it does |
 |---|---|
-| `cage init` | создаёт профиль через мастер |
-| `cage configure` | меняет любой раздел профиля через меню |
-| `cage build` | генерирует Dockerfile и compose.yaml, собирает образ. `--no-cache`: с нуля, `--dry-run`: только файлы |
-| `cage start` | проверяет прокси, спрашивает подтверждение, открывает терминал. При выходе гасит контейнер и мосты |
-| `cage start --check` | опрашивает весь список прокси, сортирует по задержке, даёт выбрать: `y` запустить, `r` следующий, `n` выход |
-| `cage start -- claude` | запускает команду вместо оболочки |
-| `cage attach` | открывает ещё один терминал в работающем контейнере |
-| `cage logs` | журнал моста. `-f`: следить, `--failed`: только отказы, `--live`: живая панель |
-| `cage doctor` | проверяет Docker, конфиг, права, порты, прокси, буфер обмена |
-| `cage profile list`, `use`, `remove` | управление профилями |
+| `cage init` | creates a profile with the wizard |
+| `cage configure` | changes any section of the profile through a menu |
+| `cage build` | generates the Dockerfile and compose.yaml and builds the image. `--no-cache`: from scratch, `--dry-run`: files only |
+| `cage start` | checks the proxy, asks for confirmation, opens a terminal. Stops the container and the bridges on exit |
+| `cage start --check` | checks the whole proxy list, sorts it by latency and lets you choose: `y` start, `r` next, `n` quit |
+| `cage start -- claude` | runs a command instead of the shell |
+| `cage attach` | opens one more terminal in the running container |
+| `cage logs` | the bridge log. `-f`: follow, `--failed`: failures only, `--live`: live dashboard |
+| `cage doctor` | checks Docker, the config, permissions, ports, the proxy and the clipboard |
+| `cage profile list`, `use`, `remove` | manages profiles |
 
-Любая команда принимает `--profile ИМЯ`. Сессии разных профилей могут работать одновременно.
+Every command accepts `--profile NAME`. Sessions of different profiles can run at the same time.
 
-Так выглядит `cage logs --live` во втором терминале (данные вымышленные):
+This is `cage logs --live` in a second terminal (the data is made up). From top to bottom: totals, traffic and new connections over time, open connections next to traffic by address, failures.
 
 ```text
- cage default   сессия идёт 5 мин 21 с, с 14:57                                            15:02:24
+ cage default   running 5 min 21 s, since 18:50                                            18:55:29
 
- Скачано         Отправлено       Открыто         Соединений      Отказов          Картинок
- 22.3 МБ         292 КБ           2               8               1                0
+ Downloaded      Uploaded         Open            Started         Failures         Images
+ 22.3 MB         292 KB           2               8               1                0
 
- ── Объём закрытых соединений ───────────────────────────────────────────────────── столбец: 2 с ──
- 17.5 МБ                                                                    █
+ ── Volume of closed connections ─────────────────────────────────────────────────── column: 2 s ──
+ 17.5 MB                                                                    █
                                                                             █
                                                                             █
-       0                                                            ▅       █     ▄    ▁       ▁
- Новые соединения
-       1                                                           █   █    █   █    █    █   ██
-       0                                                           █   █    █   █    █    █   ██
-                                 -2 мин                        -1 мин                        сейчас
+       0                                                             ▅      █     ▄    ▁       ▁
+ New connections
+       1                                                            █   █   █   █     █    █  ██
+       0                                                            █   █   █   █     █    █  ██
+                                 -2 min                        -1 min                           now
 
- ━━ Открытые соединения 2 ━━━━━━━━━━━━━━━━━━━━━━━━━━━   ── Трафик по адресам ──────────────────────
- Адрес                          Маршрут        Длится   registry.npmjs.org    ━━━━━━── 17.5 МБ  77%
- api.anthropic.com:443          [PROXY]           5 с   deb.debian.org        ━───────  2.3 МБ  10%
- pypi.org:443                   [DIRECT]          7 с   github.com            ━───────  1.8 МБ   8%
-                                                        api.anthropic.com     ━─────── 1022 КБ   4%
+ ━━ Open connections 2 ━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━   ── Traffic by host ────────────────────────
+ Address                       Route         Duration   registry.npmjs.org    ━━━━━━── 17.5 MB  77%
+ api.anthropic.com:443         [PROXY]            5 s   deb.debian.org        ━───────  2.3 MB  10%
+ pypi.org:443                  [DIRECT]           7 s   github.com            ━───────  1.8 MB   8%
+                                                        api.anthropic.com     ━─────── 1022 KB   4%
 
- ── Отказы 1 ──────────────────────────────────────────────────────────────────────────────────────
- 15:01:59  [DIRECT]  printer.example.org:443        адрес 192.168.1.40 заблокирован SSRF-фильтром:…
+ ── Failures 1 ────────────────────────────────────────────────────────────────────────────────────
+ 18:55:04  [DIRECT]  printer.example.org:443        192.168.1.40 is blocked by the SSRF filter: lo…
 
- q выход  Tab панель  j/k листать  p пауза  f отказы  / фильтр  ? помощь
+ q quit  Tab panel  j/k scroll  p pause  f failures  / filter  ? help
 ```
 
-## Конфигурация
+## Configuration
 
-Профиль хранится в одном TOML-файле. `cage configure` меняет только нужные строки, твои комментарии остаются.
+A profile is a single TOML file. `cage configure` changes only the lines it has to, your comments stay.
 
-| ОС | Профили |
+| OS | Profiles |
 |---|---|
 | macOS | `~/Library/Application Support/cage/profiles/` |
 | Windows | `%APPDATA%\cage\config\profiles\` |
 
-Пропущенные ключи берут значения по умолчанию, а неизвестный ключ считается ошибкой: опечатка не сможет незаметно ослабить защиту.
+Missing keys take their default values, and an unknown key is an error: a typo cannot silently weaken the protection.
 
 ```toml
 version = 1
 
 [container]
-user = "dev"                 # не root, домашняя папка /home/dev
+user = "dev"                 # not root, the home folder is /home/dev
 workdir = "/home/dev/work"
 shell = "bash"
 
 [environment]
 base = "debian:trixie-slim"
-modules = ["git", "gh", "node", "python"]   # ещё: rust, go, chromium, pdf
+modules = ["git", "gh", "node", "python"]   # also: rust, go, chromium, pdf
 apt = ["ripgrep", "jq"]
 pip = ["requests==2.32.3"]
 npm = ["@anthropic-ai/claude-code"]
-dockerfile = ""              # свои инструкции Dockerfile
+dockerfile = ""              # your own Dockerfile instructions
 
 [environment.versions]
 node = "24"
@@ -166,27 +168,27 @@ EDITOR = "nano"
 [[mounts]]
 host = "~/projects"
 container = "/home/dev/work"
-mode = "rw"                  # по умолчанию ro
+mode = "rw"                  # ro by default
 
 [volumes]
-home = ""                    # пусто: cage-<профиль>-home
+home = ""                    # empty: cage-<profile>-home
 
 [routing]
-default = "proxy"            # или "direct"
+default = "proxy"            # or "direct"
 proxy = []
 direct = ["*.debian.org", "pypi.org"]
 
 [network]
-isolation = "strict"         # или "soft"
+isolation = "strict"         # or "soft"
 connect_timeout_secs = 30
 ip_check_url = "https://api.ipify.org"
 liveness_url = "https://www.gstatic.com/generate_204"
 
 [proxy]
-source = "keychain:proxies-default"   # или file:ПУТЬ, env:ИМЯ, none
+source = "keychain:proxies-default"   # or file:PATH, env:NAME, none
 
 [reputation]
-provider = "proxycheck.io"   # или ipapi.is, ipqualityscore (нужен ключ), none
+provider = "proxycheck.io"   # or ipapi.is, ipqualityscore (needs a key), none
 api_key = "none"
 
 [clipboard]
@@ -211,53 +213,53 @@ per_repo_tokens = true
 
 [[agents]]
 command = "claude"
-mode = "wrap"                # или "block"
+mode = "wrap"                # or "block"
 alias = "ai"
 ```
 
-### Маршруты
+### Routes
 
-Правило бывает двух видов: точное имя `example.com` и маска `*.example.com`. Маска покрывает поддомены, но не сам `example.com`.
+A rule is either an exact name, `example.com`, or a mask, `*.example.com`. A mask covers subdomains but not `example.com` itself.
 
-Порядок строк не важен. Точное имя сильнее маски, длинная маска сильнее короткой, иначе действует `default`:
+The order of lines does not matter. An exact name beats a mask, a longer mask beats a shorter one, otherwise `default` applies:
 
 ```toml
 [routing]
 default = "direct"
 proxy = ["*.example.com"]
-direct = ["static.example.com"]   # точное имя победит маску
+direct = ["static.example.com"]   # the exact name beats the mask
 ```
 
-Если прокси не отвечает, соединение завершается ошибкой. На прямой маршрут оно не переключается никогда.
+If the proxy does not respond, the connection fails. It never falls back to the direct route.
 
-### Список прокси
+### Proxy list
 
-Поддерживается SOCKS5, один прокси в строке. Имена сайтов резолвит сам прокси.
+SOCKS5 is supported, one proxy per line. Site names are resolved by the proxy itself.
 
 ```text
-# комментарий
-socks5://user:pass@host:1080#метка
+# comment
+socks5://user:pass@host:1080#label
 host:1080:user:pass
 user:pass@host:1080
 host:1080
 ```
 
-В URL-форме спецсимволы в логине и пароле кодируются процентами (`@` это `%40`).
+In the URL form, special characters in the login and password are percent-encoded (`@` is `%40`).
 
-### Инструменты и агенты
+### Tools and agents
 
-Всё из `[environment]` вшито в образ и переживает перезапуски. То, что ты ставишь во время работы (`pip install`, `npm install -g`, `cargo install`), попадает в домашнюю папку и тоже сохраняется: она лежит в отдельном томе Docker. Очищается только `/tmp`.
+Everything from `[environment]` is built into the image and survives restarts. Whatever you install while working (`pip install`, `npm install -g`, `cargo install`) goes to the home folder and is kept as well: it lives in a separate Docker volume. Only `/tmp` is cleared.
 
-Команды из `[[agents]]` запускаются только после проверки сети: переменная прокси, DNS, TCP до моста, внешний IP.
+Commands from `[[agents]]` start only after a network check: the proxy variable, DNS, TCP to the bridge, the external IP.
 
-- `mode = "wrap"`: набираешь `claude`, проверка выполняется сама, затем стартует программа.
-- `mode = "block"`: `claude` откажется запускаться и подскажет `alias`. Удобно, если хочется явно видеть, что запуск идёт через проверку.
+- `mode = "wrap"`: you type `claude`, the check runs by itself, then the program starts.
+- `mode = "block"`: `claude` refuses to start and suggests the `alias`. Useful if you want to see explicitly that the start goes through the check.
 
-Любую другую команду можно проверить так же: `run-agent КОМАНДА`.
+Any other command can be checked the same way: `run-agent COMMAND`.
 
-## Примеры профилей
+## Example profiles
 
-**Весь трафик через прокси, пакеты напрямую**
+**All traffic through the proxy, packages directly**
 
 ```toml
 [environment]
@@ -280,7 +282,7 @@ source = "file:~/secrets/proxies.txt"
 command = "claude"
 ```
 
-**Всё напрямую, через прокси только API**
+**Everything directly, only the APIs through the proxy**
 
 ```toml
 [routing]
@@ -291,7 +293,7 @@ proxy = ["*.anthropic.com", "*.openai.com"]
 source = "keychain:proxies-default"
 ```
 
-**Без прокси: только изоляция файлов и фильтр сети**
+**No proxy: only file isolation and the network filter**
 
 ```toml
 [environment]
@@ -305,82 +307,82 @@ container = "/home/dev/papers"
 default = "direct"
 ```
 
-## Модель безопасности
+## Security model
 
-`cage` защищает компьютер и секреты от программы, которая работает внутри контейнера: от ошибки агента, вредоносного пакета или инструкции, подсунутой агенту на веб-странице.
+`cage` protects your computer and your secrets from a program running inside the container: from an agent's mistake, a malicious package or an instruction slipped to the agent on a web page.
 
-| Угроза | Защита |
+| Threat | Protection |
 |---|---|
-| Чтение чужих файлов | Видны только папки из `[[mounts]]`, по умолчанию `ro`. Корень диска, сокет Docker, настройки `cage`, файл с прокси и системные хранилища паролей смонтировать нельзя |
-| Кража логина прокси и API-ключей | Они не покидают хост. Их нет в переменных, файлах, логах и аргументах команд |
-| Выход в сеть мимо прокси | Внутренняя сеть Docker без маршрута наружу. Программа, игнорирующая `HTTP_PROXY`, остаётся без сети. При каждом запуске `cage` проверяет таблицу маршрутов контейнера и не пускает дальше, если выход всё-таки есть |
-| Атака на домашнюю сеть и хост (SSRF) | Для маршрута `direct` имя резолвится один раз, и соединение идёт на проверенный адрес. Разрешены только публичные IP: ни loopback, ни LAN, ни `169.254.169.254`. На маршруте `proxy` локальные адреса и имена вроде `localhost` или `nas.local` тоже отклоняются, пока ты не впишешь их в `routing.proxy` |
-| Другая программа на хосте подключается к мосту | Мост слушает loopback и требует случайный токен сессии |
-| Чтение буфера обмена | Доступны только изображения, без текстовых метаданных. Каждое чтение видно в `cage logs` |
-| Повышение прав | Не root, `cap_drop: ALL`, `no-new-privileges`, корневая ФС только для чтения, `/tmp` с `noexec`, лимиты ресурсов |
+| Reading other files | Only folders from `[[mounts]]` are visible, `ro` by default. The root of the disk, the Docker socket, the settings of `cage`, the proxy file and the system password stores cannot be mounted |
+| Stealing the proxy login and API keys | They never leave the host. They are not in variables, files, logs or command arguments |
+| Reaching the network around the proxy | An internal Docker network with no route out. A program that ignores `HTTP_PROXY` gets no network. On every start `cage` checks the routing table of the container and refuses to go on if there is a way out after all |
+| Attacking the home network and the host (SSRF) | On the `direct` route a name is resolved once, and the connection goes to the address that was checked. Only public IPs are allowed: no loopback, no LAN, no `169.254.169.254`. On the `proxy` route local addresses and names such as `localhost` or `nas.local` are refused too, until you add them to `routing.proxy` |
+| Another program on the host connecting to the bridge | The bridge listens on loopback and requires a random session token |
+| Reading the clipboard | Only images are available, without text metadata. Every read shows up in `cage logs` |
+| Privilege escalation | Not root, `cap_drop: ALL`, `no-new-privileges`, a read-only root file system, `/tmp` with `noexec`, resource limits |
 
-### От чего `cage` не защищает
+### What `cage` does not protect from
 
-- **Уязвимость ядра или Docker.** Контейнер слабее виртуальной машины. На macOS и Windows Docker уже работает внутри виртуальной машины, и это второй барьер.
-- **Утечка разрешённых данных.** Программа может отправить содержимое смонтированных папок на любой доступный сайт. Монтируй только нужное.
-- **Папки в режиме `rw`.** Агент может изменить в них любой файл, в том числе `.git/hooks` или скрипты сборки, которые ты потом запустишь на хосте. Просматривай изменения.
-- **Секреты, введённые внутри контейнера.** Токены и сессии в домашней папке видны всем программам в контейнере.
-- **Картинка в буфере.** Пока сессия открыта, контейнер может запросить любое изображение, которое ты скопировал. Не нужно, выключи: `clipboard.enabled = false`.
-- **Прокси-клиент на этом же компьютере** (Clash, v2ray и подобные). Имена сайтов резолвит он. Если имя ведёт на локальный адрес, а в правилах клиента локальная сеть идёт напрямую, контейнер достанет её через него. Запрети локальные адреса в самом клиенте.
-- **Сборка образа.** `cage build` скачивает пакеты через обычную сеть Docker, а не через мост.
-- **Обход проверки агента.** Программу можно запустить по полному пути. Обёртка спасает от случайности, а сетевую границу держит изоляция сети.
+- **A vulnerability in the kernel or Docker.** A container is weaker than a virtual machine. On macOS and Windows Docker already runs inside a virtual machine, which is a second barrier.
+- **Leaking data you allowed.** A program can send the contents of mounted folders to any site it can reach. Mount only what is needed.
+- **Folders in `rw` mode.** The agent can change any file in them, including `.git/hooks` or build scripts that you later run on the host. Review the changes.
+- **Secrets entered inside the container.** Tokens and sessions in the home folder are visible to every program in the container.
+- **The image in the clipboard.** While a session is open, the container can request any image you have copied. If you do not need this, turn it off: `clipboard.enabled = false`.
+- **A proxy client on the same computer** (Clash, v2ray and the like). It resolves site names itself. If a name leads to a local address and the client's rules send the local network directly, the container reaches that network through it. Block local addresses in the client.
+- **Building the image.** `cage build` downloads packages through the ordinary Docker network, not through the bridge.
+- **Bypassing the agent check.** A program can be started by its full path. The wrapper protects from accidents, the network boundary is held by the network isolation.
 
-При `network.isolation = "soft"` контейнер получает ещё и обычную сеть Docker. Это нужно программам, которые не умеют работать через HTTP-прокси, но строка про выход в сеть мимо прокси для них больше не действует.
+With `network.isolation = "soft"` the container also gets the ordinary Docker network. Programs that cannot work through an HTTP proxy need this, but the row about reaching the network around the proxy no longer applies to them.
 
-## Git и отдельный токен на каждый репозиторий
+## Git and a separate token for every repository
 
-С `per_repo_tokens = true` у каждого репозитория свой fine-grained PAT. Утечка одного токена не открывает остальные репозитории, и агент не получает доступ ко всему аккаунту.
+With `per_repo_tokens = true` every repository has its own fine-grained PAT. A leaked token does not open the other repositories, and the agent does not get access to the whole account.
 
-Токены одного профиля лежат в одном файле, и любая программа в контейнере может прочитать их все. Если агент не должен видеть соседний репозиторий вообще, заведи для него отдельный профиль: у профилей разные домашние тома.
+The tokens of one profile are kept in one file, and any program in the container can read all of them. If an agent must not see a neighbouring repository at all, create a separate profile for it: profiles have different home volumes.
 
-1. Создай токен на GitHub: Settings, Developer settings, Fine-grained tokens. Выдай доступ к одному репозиторию.
-2. Внутри контейнера сделай `git clone` или `git push` по https. Git спросит логин (любой) и пароль (токен) и запомнит их для этого репозитория.
+1. Create a token on GitHub: Settings, Developer settings, Fine-grained tokens. Give it access to one repository.
+2. Inside the container run `git clone` or `git push` over https. Git asks for a login (any) and a password (the token) and remembers them for that repository.
 
-Токены лежат в `~/.git-credentials` в томе контейнера. Команда `gh` берёт токен оттуда же: по `-R владелец/репозиторий`, а без него по `origin` текущей папки. Дублировать токены в `gh auth login` не нужно.
+The tokens are stored in `~/.git-credentials` in the volume of the container. The `gh` command takes its token from the same place: by `-R owner/repository`, or without it by the `origin` of the current folder. There is no need to repeat the tokens in `gh auth login`.
 
-Адреса `git@github.com:...` автоматически заменяются на https: SSH не проходит через HTTP-мост.
+Addresses like `git@github.com:...` are replaced with https automatically: SSH does not pass through the HTTP bridge.
 
-## Картинки из буфера обмена
+## Images from the clipboard
 
-Скопируй изображение или сделай снимок экрана в буфер и вставь его в агенте как обычно (в Claude Code это Ctrl+V). Внутри контейнера работают `xclip` и `wl-paste`, но только для `image/png`. Прочитать текст или записать что-либо в буфер хоста они не могут.
+Copy an image or take a screenshot to the clipboard and paste it in the agent as usual (Ctrl+V in Claude Code). `xclip` and `wl-paste` work inside the container, but only for `image/png`. They cannot read text or write anything to the clipboard of the host.
 
-Последние версии macOS могут спросить, разрешить ли терминалу доступ к буферу. Это запрос системы, `cage` читает буфер только в момент вставки.
+Recent versions of macOS may ask whether to let the terminal access the clipboard. The question comes from the system, `cage` reads the clipboard only at the moment of pasting.
 
-## Если что-то не работает
+## Troubleshooting
 
-Начни с `cage doctor`. Он проверяет окружение и подсказывает исправления.
+Start with `cage doctor`. It checks the environment and suggests fixes.
 
-| Симптом | Что делать |
+| Symptom | What to do |
 |---|---|
-| Внутри нет сети | `cage logs --failed` покажет причину каждого отказа. Проверь, что окно с `cage start` открыто |
-| Программа не видит прокси | Она игнорирует `HTTP_PROXY`. Поищи у неё настройку прокси (`http://gate:18080`) или включи `isolation = "soft"` |
-| `403` при обращении к адресу | Адрес ведёт в локальную сеть. На маршруте `direct` это не отключается, на маршруте `proxy` помогает явное правило в `routing.proxy` |
-| `403` на обычный сайт, в журнале адрес `198.18.x.x` | На хосте работает VPN с режимом fake-IP: он подменяет адреса сайтов служебными. Отключи этот режим или отправь сайт через `proxy` |
-| Не запускается скачанный в `/tmp` файл | `/tmp` смонтирован с `noexec`. Положи файл в домашнюю папку или задай `tmp_noexec = false` |
-| Установщик пишет в `/usr` и падает | Корневая ФС только для чтения. Добавь пакет в `[environment]` и выполни `cage build` |
-| Сервер внутри контейнера не открывается в браузере хоста | Порты наружу не пробрасываются. Работай с ним изнутри контейнера: `cage attach`, затем `curl` |
-| Порт занят | Поставь `proxy_port = 0`, порт будет выбираться сам |
+| No network inside | `cage logs --failed` shows the reason for every failure. Make sure the window with `cage start` is open |
+| A program does not see the proxy | It ignores `HTTP_PROXY`. Look for its own proxy setting (`http://gate:18080`) or turn on `isolation = "soft"` |
+| `403` for an address | The address leads to the local network. On the `direct` route this cannot be turned off, on the `proxy` route an explicit rule in `routing.proxy` helps |
+| `403` for an ordinary site, and the log shows a `198.18.x.x` address | A VPN in fake-IP mode runs on the host: it replaces site addresses with reserved ones. Turn that mode off or send the site through `proxy` |
+| A file downloaded to `/tmp` does not run | `/tmp` is mounted with `noexec`. Put the file in the home folder or set `tmp_noexec = false` |
+| An installer writes to `/usr` and fails | The root file system is read-only. Add the package to `[environment]` and run `cage build` |
+| A server inside the container does not open in the host's browser | Ports are not published. Work with it from inside the container: `cage attach`, then `curl` |
+| A port is taken | Set `proxy_port = 0`, and a free port will be picked automatically |
 
-**Linux.** `cage` собирается и проходит сквозной тест, но официально не поддерживается:
+**Linux.** `cage` builds and passes the end-to-end test there, but Linux is not officially supported:
 
-- буфер обмена недоступен;
-- мост нужно открыть для контейнеров через `network.bind` (обычно `172.17.0.1`);
-- Docker работает прямо на хосте, поэтому контейнер может достучаться до служб хоста, которые слушают `0.0.0.0`, по адресу шлюза внутренней сети. На macOS и Windows там виртуальная машина, а не твой компьютер. Закрой такие службы файрволом.
+- the clipboard is not available;
+- the bridge has to be opened to containers with `network.bind` (usually `172.17.0.1`);
+- Docker runs right on the host, so the container can reach host services that listen on `0.0.0.0` through the gateway address of the internal network. On macOS and Windows that address belongs to a virtual machine, not to your computer. Close such services with a firewall.
 
-## Разработка
+## Development
 
 ```sh
 cargo test --workspace
 cargo clippy --workspace --all-targets
-tests/docker-smoke.sh target/debug/cage     # сквозной тест, нужны Linux и Docker
-tests/docker-modules.sh target/debug/cage   # сборка образа со всеми модулями
+tests/docker-smoke.sh target/debug/cage     # end-to-end test, needs Linux and Docker
+tests/docker-modules.sh target/debug/cage   # builds an image with every module
 ```
 
-Устройство кода и инварианты, которые нельзя нарушать, описаны в [docs/architecture.md](docs/architecture.md).
+The structure of the code and the invariants that must not be broken are described in [docs/architecture.md](docs/architecture.md) (in Russian).
 
-Лицензия: [MIT](LICENSE).
+License: [MIT](LICENSE).

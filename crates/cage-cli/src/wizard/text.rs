@@ -62,15 +62,9 @@ pub fn table(rows: &[(String, String)], width: usize) -> Vec<String> {
     out
 }
 
-/// Russian plural: `plural(4, ["правило", "правила", "правил"])`.
-pub fn plural(n: usize, forms: [&str; 3]) -> String {
-    let form = match (n % 10, n % 100) {
-        (_, 11..=14) => forms[2],
-        (1, _) => forms[0],
-        (2..=4, _) => forms[1],
-        _ => forms[2],
-    };
-    format!("{n} {form}")
+/// `plural(4, ["rule", "rules"])` gives `4 rules`.
+pub fn plural(n: usize, [one, many]: [&str; 2]) -> String {
+    format!("{n} {}", if n == 1 { one } else { many })
 }
 
 /// Splits what the user typed on spaces and commas, dropping duplicates.
@@ -107,7 +101,7 @@ fn push_new(out: &mut Vec<String>, item: String) {
 /// Error text naming every rejected item, `None` when all pass.
 pub fn reject(items: &[String], ok: impl Fn(&str) -> bool, hint: &str) -> Option<String> {
     let bad: Vec<_> = items.iter().filter(|i| !ok(i)).map(|i| format!("`{i}`")).collect();
-    (!bad.is_empty()).then(|| format!("не подходит: {}. {hint}", bad.join(", ")))
+    (!bad.is_empty()).then(|| format!("not accepted: {}. {hint}", bad.join(", ")))
 }
 
 #[cfg(test)]
@@ -136,11 +130,8 @@ mod tests {
 
     #[test]
     fn plurals() {
-        let f = |n| plural(n, ["правило", "правила", "правил"]);
-        assert_eq!(
-            [f(1), f(3), f(5), f(11), f(21), f(0)].map(|s| s.split_once(' ').unwrap().1.to_owned()),
-            ["правило", "правила", "правил", "правил", "правило", "правил"]
-        );
+        let f = |n| plural(n, ["rule", "rules"]);
+        assert_eq!([f(1), f(3), f(11), f(21), f(0)], ["1 rule", "3 rules", "11 rules", "21 rules", "0 rules"]);
     }
 
     #[test]
@@ -149,6 +140,6 @@ mod tests {
         assert_eq!(split_list("numpy>=1,<2 x[a,b],y ,"), ["numpy>=1,<2", "x[a,b]", "y"]);
         assert!(split_list(" , ").is_empty());
         let items = split_list("ok bad!");
-        assert_eq!(reject(&items, |s| !s.contains('!'), "Подсказка").unwrap(), "не подходит: `bad!`. Подсказка");
+        assert_eq!(reject(&items, |s| !s.contains('!'), "Hint").unwrap(), "not accepted: `bad!`. Hint");
     }
 }

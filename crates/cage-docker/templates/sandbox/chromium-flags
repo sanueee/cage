@@ -1,3 +1,3 @@
-# Собственной песочнице Chromium нужны права, которых у контейнера нет:
-# изоляцию здесь обеспечивает сам контейнер.
+# Chromium's own sandbox needs privileges that the container does not have:
+# here the container itself provides the isolation.
 export CHROMIUM_FLAGS="$CHROMIUM_FLAGS --no-sandbox --proxy-server=http://gate:18080"

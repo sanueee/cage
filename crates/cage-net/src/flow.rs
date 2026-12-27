@@ -100,7 +100,7 @@ impl Drop for Flow {
     fn drop(&mut self) {
         match self.failure.take() {
             None if self.opened => self.emit(Kind::Close, None),
-            None => self.emit(Kind::Fail, Some("прервано раньше, чем установилось соединение".into())),
+            None => self.emit(Kind::Fail, Some("interrupted before the connection was established".into())),
             reason => self.emit(Kind::Fail, reason),
         }
     }

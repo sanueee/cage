@@ -114,10 +114,10 @@ impl Server {
             (Route::Direct, _) => self.direct.connect(target, self.connect_timeout).await.map_err(direct_failure),
             (Route::Proxy, _) if let Some(why) = local => Err(Refusal(
                 StatusCode::FORBIDDEN,
-                format!("{why}: через прокси его открывает только явное правило в routing.proxy"),
+                format!("{why}: only an explicit rule in routing.proxy opens it through the proxy"),
             )),
             (Route::Proxy, Some(p)) => socks::connect(p, target, self.connect_timeout).await.map_err(socks_failure),
-            (Route::Proxy, None) => Err(Refusal(StatusCode::BAD_GATEWAY, "прокси не настроен".into())),
+            (Route::Proxy, None) => Err(Refusal(StatusCode::BAD_GATEWAY, "proxy is not configured".into())),
         };
         match connected {
             Ok(stream) => Ok((flow.open(stream), flow)),
@@ -143,8 +143,8 @@ fn direct_failure(e: DirectError) -> Refusal {
 fn socks_failure(e: SocksError) -> Refusal {
     match &e {
         SocksError::Timeout(_) => Refusal(StatusCode::GATEWAY_TIMEOUT, e.to_string()),
-        SocksError::Connect(io) => Refusal(io_status(io), format!("нет соединения с прокси: {}", io_text(io))),
-        SocksError::Io(io) => Refusal(io_status(io), format!("прокси оборвал соединение: {}", io_text(io))),
+        SocksError::Connect(io) => Refusal(io_status(io), format!("no connection to the proxy: {}", io_text(io))),
+        SocksError::Io(io) => Refusal(io_status(io), format!("proxy dropped the connection: {}", io_text(io))),
         _ => Refusal(StatusCode::BAD_GATEWAY, e.to_string()),
     }
 }
@@ -155,7 +155,7 @@ fn io_status(e: &io::Error) -> StatusCode {
 }
 
 fn bad_request(reason: impl Display) -> Refusal {
-    Refusal(StatusCode::BAD_REQUEST, format!("некорректный запрос: {reason}"))
+    Refusal(StatusCode::BAD_REQUEST, format!("invalid request: {reason}"))
 }
 
 fn refuse(Refusal(status, text): Refusal) -> Reply {
@@ -198,7 +198,7 @@ async fn exchange(
     req: Request<Incoming>,
 ) -> Result<(Response<Incoming>, Option<UpstreamConn>), &'static str> {
     let handshake = client::conn::http1::handshake(TokioIo::new(upstream)).await;
-    let (mut sender, conn) = handshake.map_err(|_| "сервер закрыл соединение")?;
+    let (mut sender, conn) = handshake.map_err(|_| "server closed the connection")?;
     let mut conn = Some(conn);
     let mut response = pin!(sender.send_request(req));
     let response = poll_fn(|cx| {
@@ -207,15 +207,11 @@ async fn exchange(
     })
     .await
     .map_err(|e| {
-        if e.is_parse() {
-            "сервер прислал некорректный ответ"
-        } else {
-            "сервер закрыл соединение, не ответив"
-        }
+        if e.is_parse() { "server sent an invalid response" } else { "server closed the connection without answering" }
     })?;
     // `Upgrade` was removed from the request, so nothing may be upgraded.
     if response.status() == StatusCode::SWITCHING_PROTOCOLS {
-        return Err("сервер прислал некорректный ответ");
+        return Err("server sent an invalid response");
     }
     Ok((response, conn))
 }
@@ -245,7 +241,7 @@ impl Body for Relay {
         drive(&mut this.conn, cx);
         let frame = ready!(Pin::new(&mut this.body).poll_frame(cx));
         if matches!(frame, Some(Err(_))) {
-            this.flow.fail("сервер оборвал ответ");
+            this.flow.fail("server cut the response short");
         }
         Poll::Ready(frame)
     }
@@ -261,13 +257,13 @@ impl Body for Relay {
 
 fn plain_target(uri: &Uri) -> Result<Target, String> {
     let Some(authority) = uri.authority() else {
-        return Err("это HTTP-прокси, нужен полный адрес вида http://хост/путь".into());
+        return Err("this is an HTTP proxy, it needs a full address such as http://host/path".into());
     };
     if uri.scheme_str() != Some("http") {
-        return Err("поддерживаются только http:// и метод CONNECT".into());
+        return Err("only http:// and the CONNECT method are supported".into());
     }
     if authority.as_str().contains('@') {
-        return Err("логин и пароль в адресе не поддерживаются".into());
+        return Err("a username and password in the address are not supported".into());
     }
     Target::parse(authority.as_str(), Some(80)).map_err(|e| e.to_string())
 }

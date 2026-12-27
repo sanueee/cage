@@ -22,19 +22,19 @@ use crate::{
 const STEPS: [(Section, &str); 6] = [
     (
         Section::Folders,
-        "Контейнер видит только те папки этого компьютера, которые ты здесь подключишь. Остальное ему недоступно.",
+        "The container sees only the folders of this computer that you mount here. It has no access to anything else.",
     ),
-    (Section::Tools, "Что установить в образ. Программы переживут перезапуск контейнера."),
+    (Section::Tools, "What to install into the image. The programs survive a restart of the container."),
     (
         Section::Proxy,
-        "Через какие SOCKS5-прокси выходить в интернет. Список остаётся на этом компьютере, контейнер его не видит.",
+        "Which SOCKS5 proxies to reach the internet through. The list stays on this computer, the container does not see it.",
     ),
-    (Section::Routing, "Какие сайты открывать через прокси, а какие напрямую."),
+    (Section::Routing, "Which sites to open through the proxy and which directly."),
     (
         Section::Reputation,
-        "При старте cage может спросить у внешнего сервиса, не числится ли IP прокси в чёрных списках.",
+        "At startup cage can ask an external service whether the IP of the proxy is on any blocklists.",
     ),
-    (Section::Limits, "Сколько ресурсов этого компьютера может занять контейнер."),
+    (Section::Limits, "How much of this computer's resources the container may use."),
 ];
 
 pub async fn run(app: &App, args: InitArgs) -> anyhow::Result<ExitCode> {
@@ -43,24 +43,24 @@ pub async fn run(app: &App, args: InitArgs) -> anyhow::Result<ExitCode> {
     let file = app.paths.profile_file(&app.profile);
     if file.exists() && !args.force {
         anyhow::bail!(
-            "профиль `{0}` уже есть: {1}\nИзменить его: cage configure --profile {0}\nСоздать заново: cage init --force --profile {0}",
+            "profile `{0}` already exists: {1}\nChange it: cage configure --profile {0}\nCreate it again: cage init --force --profile {0}",
             app.profile,
             file.display()
         );
     }
     match create(app) {
-        Ok(true) => wizard::offer_build(app, "Первая сборка займёт несколько минут.").await,
+        Ok(true) => wizard::offer_build(app, "The first build takes a few minutes.").await,
         other => wizard::cancelled(other.map(drop)),
     }
 }
 
 /// `true` when the profile has been saved.
 fn create(app: &App) -> anyhow::Result<bool> {
-    ui::title(format!("Новый профиль {}", app.profile));
+    ui::title(format!("New profile {}", app.profile));
     prompt::say(
-        "Шесть коротких шагов: папки, инструменты, прокси, маршруты, проверка IP и лимиты. На седьмом ты увидишь \
-         итог и решишь, сохранять ли его. До этого ничего не записывается: Esc возвращает на шаг назад или \
-         выходит из мастера, Ctrl+C выходит сразу.",
+        "Six short steps: folders, tools, proxy, routes, IP check and limits. On the seventh you see the summary \
+         and decide whether to save it. Nothing is written before that: Esc goes one step back or leaves the \
+         wizard, Ctrl+C leaves at once.",
     );
     let mut cfg = Config { resources: for_this_machine(), ..Config::default() };
     let mut wiz = Wizard::new(app);
@@ -86,12 +86,12 @@ fn create(app: &App) -> anyhow::Result<bool> {
 
 /// The step to continue with after Esc, `None` to leave the wizard.
 fn ask_way_out(n: usize) -> anyhow::Result<Option<usize>> {
-    let mut options = vec![(Some(n), "Продолжить этот шаг".into(), String::new())];
+    let mut options = vec![(Some(n), "Continue this step".into(), String::new())];
     if n > 0 {
-        options.push((Some(n - 1), "Вернуться на шаг назад".into(), STEPS[n - 1].0.title().into()));
+        options.push((Some(n - 1), "Go one step back".into(), STEPS[n - 1].0.title().into()));
     }
-    options.push((None, "Выйти без сохранения".into(), String::new()));
-    Ok(prompt::choose("Что дальше?", options, 0)?.flatten())
+    options.push((None, "Leave without saving".into(), String::new()));
+    Ok(prompt::choose("What next?", options, 0)?.flatten())
 }
 
 #[derive(Clone, Copy)]
@@ -104,29 +104,29 @@ enum Final {
 fn confirm_and_save(app: &App, cfg: &mut Config, wiz: &mut Wizard) -> anyhow::Result<bool> {
     loop {
         let total = STEPS.len() + 1;
-        ui::step(total, total, "Итог", "Любой раздел можно поправить сейчас или позже.");
+        ui::step(total, total, "Summary", "Any section can be changed now or later.");
         prompt::show_table(&overview(cfg, &STEPS.map(|s| s.0)));
         let issues = validate::validate(cfg, &app.paths);
         preflight::print_issues(&issues);
 
         let mut options = Vec::new();
         if !validate::has_errors(&issues) {
-            options.push((Final::Save, "Сохранить".to_owned(), String::new()));
+            options.push((Final::Save, "Save".to_owned(), String::new()));
         }
-        options.push((Final::Fix, "Исправить раздел".into(), String::new()));
-        options.push((Final::Leave, "Выйти без сохранения".into(), String::new()));
-        match prompt::choose("Что дальше?", options, 0)? {
+        options.push((Final::Fix, "Fix a section".into(), String::new()));
+        options.push((Final::Leave, "Leave without saving".into(), String::new()));
+        match prompt::choose("What next?", options, 0)? {
             Some(Final::Save) => match save(app, cfg, wiz) {
                 Ok(()) => return Ok(true),
-                Err(e) => ui::fail(format!("профиль не сохранён: {e:#}")),
+                Err(e) => ui::fail(format!("profile not saved: {e:#}")),
             },
             Some(Final::Fix) => {
                 let menu = STEPS.iter().map(|(s, _)| (*s, s.title().into(), brief(*s, cfg))).collect();
-                if let Some(section) = prompt::choose("Раздел:", menu, 0)? {
+                if let Some(section) = prompt::choose("Section:", menu, 0)? {
                     sections::edit(section, cfg, wiz)?;
                 }
             }
-            None if prompt::confirm("Выйти без сохранения?", false)? == Some(false) => {}
+            None if prompt::confirm("Leave without saving?", false)? == Some(false) => {}
             Some(Final::Leave) | None => return Ok(false),
         }
     }
@@ -137,10 +137,10 @@ fn save(app: &App, cfg: &Config, wiz: &Wizard) -> anyhow::Result<()> {
     let file = app.paths.profile_file(&app.profile);
     // `store::save` would merge into the file that `--force` must replace.
     store::write_private(&file, store::render_new(cfg).as_bytes())
-        .with_context(|| format!("не удалось записать {}", file.display()))?;
-    ui::ok(format!("профиль сохранён: {}", file.display()));
+        .with_context(|| format!("failed to write {}", file.display()))?;
+    ui::ok(format!("profile saved: {}", file.display()));
     if let Some(list) = created {
-        ui::warn(format!("впиши прокси в файл {}, без них cage start не запустится", list.display()));
+        ui::warn(format!("write your proxies into the file {}, cage start does not run without them", list.display()));
     }
     let first = store::list_profiles(&app.paths)?.iter().all(|p| *p == app.profile);
     if first {

@@ -17,12 +17,12 @@ use crate::{
 pub fn edit(cfg: &mut Config, wiz: &mut Wizard) -> anyhow::Result<bool> {
     while let Some(pick) = {
         let lines: Vec<_> = cfg.mounts.iter().map(|m| format!("{} -> {}  {}", m.host, m.container, m.mode)).collect();
-        prompt::list_menu("Папки для контейнера:", &lines, "Добавить папку")?
+        prompt::list_menu("Folders for the container:", &lines, "Add a folder")?
     } {
         match pick {
             ListPick::Done => {
                 if cfg.mounts.is_empty() {
-                    ui::note("папок нет: контейнер увидит только свою домашнюю папку");
+                    ui::note("no folders: the container will see only its own home folder");
                 }
                 return Ok(true);
             }
@@ -48,8 +48,7 @@ pub fn edit(cfg: &mut Config, wiz: &mut Wizard) -> anyhow::Result<bool> {
 fn ask_mount(cfg: &Config, wiz: &Wizard, index: Option<usize>) -> anyhow::Result<Option<Mount>> {
     let old = index.map(|i| &cfg.mounts[i]);
     let check = |s: &str| check_host(cfg, wiz.paths, s).map(drop);
-    let Some(host) = prompt::path("Папка на этом компьютере:", old.map_or("", |m| &m.host), false, check)?
-    else {
+    let Some(host) = prompt::path("Folder on this computer:", old.map_or("", |m| &m.host), false, check)? else {
         return Ok(None);
     };
     let host = tidy_host(&host);
@@ -63,16 +62,16 @@ fn ask_mount(cfg: &Config, wiz: &Wizard, index: Option<usize>) -> anyhow::Result
     };
     let slot = index.unwrap_or(cfg.mounts.len());
     let check = |s: &str| check_target(cfg, wiz.paths, slot, s);
-    let Some(container) = prompt::text("Где она появится в контейнере:", &suggested, "Enter принимает", check)?
+    let Some(container) = prompt::text("Where it appears in the container:", &suggested, "Enter accepts", check)?
     else {
         return Ok(None);
     };
 
     let modes = vec![
-        (MountMode::Ro, "ro".into(), "только чтение: программы не смогут изменить файлы".into()),
-        (MountMode::Rw, "rw".into(), "чтение и запись: правки сразу попадут в твою папку".into()),
+        (MountMode::Ro, "ro".into(), "read-only: programs cannot change the files".into()),
+        (MountMode::Rw, "rw".into(), "read and write: edits go straight to your folder".into()),
     ];
     let start = usize::from(old.is_some_and(|m| m.mode == MountMode::Rw));
-    let Some(mode) = prompt::choose("Доступ:", modes, start)? else { return Ok(None) };
+    let Some(mode) = prompt::choose("Access:", modes, start)? else { return Ok(None) };
     Ok(Some(Mount { host, container: container.trim_end_matches('/').into(), mode }))
 }

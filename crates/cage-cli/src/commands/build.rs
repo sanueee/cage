@@ -11,21 +11,21 @@ pub async fn run(app: &App, args: BuildArgs) -> anyhow::Result<ExitCode> {
     preflight::write_artifacts(app, &cfg)?;
     let dir = app.paths.build_dir(&app.profile);
     if args.dry_run {
-        ui::ok(format!("файлы сгенерированы: {}", dir.display()));
+        ui::ok(format!("files generated: {}", dir.display()));
         return Ok(ExitCode::SUCCESS);
     }
     let docker = Docker::locate()?;
     docker.info().await?;
     build(&docker, app, args.no_cache).await?;
-    ui::note(format!("запуск: cage start --profile {}", app.profile));
+    ui::note(format!("start it: cage start --profile {}", app.profile));
     Ok(ExitCode::SUCCESS)
 }
 
 /// Builds from the artefacts already written to the build directory.
 pub async fn build(docker: &Docker, app: &App, no_cache: bool) -> anyhow::Result<()> {
-    ui::title(format!("Сборка образа для профиля {}", app.profile));
+    ui::title(format!("Building the image for profile {}", app.profile));
     let started = Instant::now();
     docker.build(&app.profile, &app.paths.build_dir(&app.profile), no_cache).await?;
-    ui::ok(format!("образ собран за {}", ui::duration(started.elapsed())));
+    ui::ok(format!("image built in {}", ui::duration(started.elapsed())));
     Ok(())
 }

@@ -144,11 +144,11 @@ async fn unsupported_requests_get_400() {
 #[tokio::test]
 async fn broken_answers_are_failures() {
     for (answer, begins, reason) in [
-        ("", "HTTP/1.1 502", "сервер закрыл соединение, не ответив"),
-        ("nonsense\r\n\r\n", "HTTP/1.1 502", "сервер прислал некорректный ответ"),
-        ("HTTP/1.1 101 Switching Protocols\r\n\r\n", "HTTP/1.1 502", "сервер прислал некорректный ответ"),
+        ("", "HTTP/1.1 502", "server closed the connection without answering"),
+        ("nonsense\r\n\r\n", "HTTP/1.1 502", "server sent an invalid response"),
+        ("HTTP/1.1 101 Switching Protocols\r\n\r\n", "HTTP/1.1 502", "server sent an invalid response"),
         // The client sees the break as well: a closed connection, no full answer.
-        ("HTTP/1.1 200 OK\r\nContent-Length: 9\r\n\r\nhalf", "", "сервер оборвал ответ"),
+        ("HTTP/1.1 200 OK\r\nContent-Length: 9\r\n\r\nhalf", "", "server cut the response short"),
     ] {
         let (port, _seen) = origin(answer).await;
         let mut h = direct_to(&["127.0.0.1"]).start().await;

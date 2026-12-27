@@ -10,7 +10,7 @@ import time
 LIMIT = 300
 # Questions of `cage profile remove`. The line is drawn again after every key,
 # so each of them is answered only once.
-CONFIRM = ["Удалить профиль".encode(), "Удалить и том".encode()]
+CONFIRM = [b"Remove profile", b"Delete the volume"]
 
 pid, fd = pty.fork()
 if pid == 0:
@@ -35,8 +35,8 @@ while True:
     seen += data
     sys.stdout.buffer.write(data)
     sys.stdout.flush()
-    # Every question ends with the "[n] выход" option.
-    questions = seen.count("выход".encode())
+    # Every question ends with the "[n] quit" option.
+    questions = seen.count(b"quit")
     if questions > answered:
         answered = questions
         time.sleep(0.3)

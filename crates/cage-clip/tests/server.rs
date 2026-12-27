@@ -154,7 +154,7 @@ async fn empty_clipboard_is_not_found_and_not_logged() {
     let setup = serve(Fake::new(|| Ok(None))).await;
     for path in ["/targets", "/png"] {
         let reply = request(&setup, "GET", path).await;
-        assert_eq!((reply.status, reply.text()), (404, "в буфере обмена нет изображения\n"));
+        assert_eq!((reply.status, reply.text()), (404, "no image in the clipboard\n"));
     }
     setup.server.shutdown().await;
     assert_eq!(rest(setup.events).await, []);
@@ -164,15 +164,15 @@ async fn empty_clipboard_is_not_found_and_not_logged() {
 async fn failures_have_a_status_and_a_reason_in_the_log() {
     type Case = (fn() -> Reply, u16, &'static str);
     let cases: [Case; 5] = [
-        (|| Err(ClipError::TooLarge(32)), 413, "изображение больше лимита (32 МБ)"),
-        (|| Err(ClipError::Unavailable("занят".into())), 503, "буфер обмена недоступен: занят"),
-        (|| Err(ClipError::Unsupported), 503, "на этой ОС буфер обмена не поддерживается"),
+        (|| Err(ClipError::TooLarge(32)), 413, "image is larger than the limit (32 MB)"),
+        (|| Err(ClipError::Unavailable("busy".into())), 503, "clipboard is unavailable: busy"),
+        (|| Err(ClipError::Unsupported), 503, "the clipboard is not supported on this OS"),
         (
             || Ok(Some(b"these words are not a picture".to_vec())),
             503,
-            "буфер обмена недоступен: в нём повреждённый PNG",
+            "clipboard is unavailable: it contains a corrupted PNG",
         ),
-        (|| panic!("expected by the test"), 503, "буфер обмена недоступен: чтение прервалось из-за внутренней ошибки"),
+        (|| panic!("expected by the test"), 503, "clipboard is unavailable: an internal error interrupted the read"),
     ];
     for (reply, status, message) in cases {
         let setup = serve(Fake::new(reply)).await;

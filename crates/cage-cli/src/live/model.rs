@@ -172,7 +172,7 @@ impl Model {
     fn fold_small_hosts(&mut self) {
         let mut all: Vec<Host> = self.hosts.drain().map(|(_, h)| h).collect();
         all.sort_unstable_by_key(|h| Reverse(h.bytes));
-        self.rest.name = "прочие".into();
+        self.rest.name = "others".into();
         self.rest.bytes += all.split_off(MAX_HOSTS / 2).iter().map(|h| h.bytes).sum::<u64>();
         self.hosts = all.into_iter().map(|h| (h.name.clone(), h)).collect();
     }

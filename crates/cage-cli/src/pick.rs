@@ -29,7 +29,7 @@ pub struct Picked {
 }
 
 pub fn load_list(cfg: &Config) -> anyhow::Result<ProxyList> {
-    let text = cfg.proxy.source.read()?.context("источник списка прокси не задан")?;
+    let text = cfg.proxy.source.read()?.context("no source of the proxy list is set")?;
     Ok(proxy::parse_list(text.expose()))
 }
 
@@ -46,23 +46,23 @@ pub fn options(cfg: &Config) -> anyhow::Result<CheckOptions> {
 pub async fn pick(cfg: &Config, state: &ProfileState, check_all: bool) -> anyhow::Result<Option<Picked>> {
     let list = load_list(cfg)?;
     for (line, why) in &list.errors {
-        ui::warn(format!("список прокси, строка {line} пропущена: {why}"));
+        ui::warn(format!("proxy list, line {line} skipped: {why}"));
     }
     if list.proxies.is_empty() {
-        bail!("в списке нет ни одного прокси, добавь их: cage configure");
+        bail!("the list has no proxies, add some: cage configure");
     }
     let session = Session { cfg, opts: options(cfg)?, key: cfg.reputation.api_key.read()?, state };
     let last = state.last_proxy.as_deref().and_then(|f| list.proxies.iter().find(|p| p.fingerprint() == f));
 
     if let (Some(proxy), false) = (last, check_all) {
-        ui::title("Проверка прокси");
+        ui::title("Proxy check");
         match cage_check::check_one(proxy, &session.opts).await {
-            Ok(latency) => match session.offer(proxy, latency, Some("выбрать другой")).await? {
+            Ok(latency) => match session.offer(proxy, latency, Some("pick another")).await? {
                 (Answer::Yes, ip) => return Ok(Some(Picked { proxy: proxy.clone(), ip })),
                 (Answer::No, _) => return Ok(None),
                 (Answer::Next, _) => {}
             },
-            Err(e) => ui::warn(format!("{proxy}: {e}. Ищу замену в списке")),
+            Err(e) => ui::warn(format!("{proxy}: {e}. Looking for a replacement in the list")),
         }
     }
     session.browse(&list.proxies).await
@@ -78,7 +78,7 @@ struct Session<'a> {
 impl Session<'_> {
     /// Checks the whole list and offers live proxies from the fastest down.
     async fn browse(&self, proxies: &[ProxyEndpoint]) -> anyhow::Result<Option<Picked>> {
-        ui::title(format!("Проверка списка: {}", proxies.len()));
+        ui::title(format!("Checking the proxy list: {}", proxies.len()));
         let mut progress = Progress::new(proxies.len());
         let results = cage_check::check_pool(proxies, &self.opts, |r| progress.add(r)).await;
         progress.finish();
@@ -87,11 +87,11 @@ impl Session<'_> {
         let live: Vec<_> =
             results.iter().filter_map(|r| Some((&proxies[r.index], *r.latency.as_ref().ok()?))).collect();
         if live.is_empty() {
-            bail!("ни один прокси не отвечает");
+            bail!("no proxy responds");
         }
         for (i, (proxy, latency)) in live.iter().enumerate() {
-            ui::title(format!("Кандидат {} из {}", i + 1, live.len()));
-            let next = (i + 1 < live.len()).then_some("следующий");
+            ui::title(format!("Candidate {} of {}", i + 1, live.len()));
+            let next = (i + 1 < live.len()).then_some("next");
             match self.offer(proxy, *latency, next).await? {
                 (Answer::Yes, ip) => return Ok(Some(Picked { proxy: (*proxy).clone(), ip })),
                 (Answer::No, _) => return Ok(None),
@@ -108,31 +108,27 @@ impl Session<'_> {
         latency: Duration,
         next: Option<&str>,
     ) -> anyhow::Result<(Answer, Option<IpAddr>)> {
-        row("Прокси", proxy);
-        row("Задержка", ui::paint(latency_style(latency), ui::duration(latency)));
+        row("Proxy", proxy);
+        row("Latency", ui::paint(latency_style(latency), ui::duration(latency)));
         let ip = match cage_check::external_ip(proxy, &self.opts).await {
             Ok(ip) => {
-                row("Внешний IP", ui::paint(ui::BOLD, ip));
+                row("External IP", ui::paint(ui::BOLD, ip));
                 Some(ip)
             }
             Err(e) => {
-                ui::warn(format!("внешний IP не определён: {e}"));
+                ui::warn(format!("external IP not determined: {e}"));
                 None
             }
         };
         if let Some(ip) = ip {
             let same_proxy = self.state.last_proxy.as_deref() == Some(proxy.fingerprint().as_str());
             if let Some(old) = self.state.last_ip.filter(|old| *old != ip) {
-                let why = if same_proxy {
-                    "этот же прокси теперь выходит с другого адреса"
-                } else {
-                    "другой прокси"
-                };
-                ui::warn(format!("IP сменился: в прошлый раз был {old} ({why})"));
+                let why = if same_proxy { "the same proxy now has a different address" } else { "a different proxy" };
+                ui::warn(format!("the IP changed: last time it was {old} ({why})"));
             }
             self.show_reputation(proxy, ip).await;
         }
-        Ok((keys::ask("Запустить?", "запустить", next, "выход")?, ip))
+        Ok((keys::ask("Start?", "start", next, "quit")?, ip))
     }
 
     /// Reputation is advice: when the service fails, the session can still start.
@@ -144,7 +140,7 @@ impl Session<'_> {
         match cage_check::reputation(proxy, provider, self.key.as_ref(), ip, self.opts.timeout).await {
             Ok(Some(report)) => print_report(&report),
             Ok(None) => {}
-            Err(e) => ui::warn(format!("репутация IP не получена: {e}")),
+            Err(e) => ui::warn(format!("failed to get the IP reputation: {e}")),
         }
     }
 }
@@ -172,14 +168,14 @@ fn print_table(proxies: &[ProxyEndpoint], results: &[Liveness]) {
             }
             Err(e) => {
                 let why = ui::paint(ui::DIM, format!("{proxy}: {e}"));
-                anstream::println!("  {:>3}  {}  {why}", i + 1, ui::paint(ui::BAD, format!("{:>8}", "нет")));
+                anstream::println!("  {:>3}  {}  {why}", i + 1, ui::paint(ui::BAD, format!("{:>8}", "none")));
             }
         }
     }
     if results.len() > TABLE_ROWS {
-        ui::note(format!("и ещё {}", results.len() - TABLE_ROWS));
+        ui::note(format!("and {} more", results.len() - TABLE_ROWS));
     }
-    ui::note(format!("отвечают: {live} из {}", results.len()));
+    ui::note(format!("responding: {live} of {}", results.len()));
 }
 
 fn print_report(r: &IpReport) {
@@ -187,32 +183,32 @@ fn print_report(r: &IpReport) {
         (Some(asn), Some(org)) => format!("AS{asn} {org}"),
         (Some(asn), None) => format!("AS{asn}"),
         (None, Some(org)) => org.clone(),
-        (None, None) => "неизвестно".into(),
+        (None, None) => "unknown".into(),
     };
-    row("Сеть", network);
+    row("Network", network);
     let place: Vec<_> = [&r.country, &r.city].into_iter().flatten().map(String::as_str).collect();
-    row("Место", if place.is_empty() { "неизвестно".into() } else { place.join(", ") });
+    row("Location", if place.is_empty() { "unknown".into() } else { place.join(", ") });
     if !r.has_signals() {
-        return row("Грейд", "нет данных: без API-ключа сервис не сообщает о рисках");
+        return row("Grade", "no data: without an API key the service does not report risks");
     }
     let risks = risks(r);
-    let score = r.risk.map(|n| format!(" (оценка риска {n} из 100)")).unwrap_or_default();
-    row("Риски", format!("{}{score}", if risks.is_empty() { "не найдены".into() } else { risks.join(", ") }));
+    let score = r.risk.map(|n| format!(" (risk score {n} of 100)")).unwrap_or_default();
+    row("Risks", format!("{}{score}", if risks.is_empty() { "none found".into() } else { risks.join(", ") }));
     let style = match r.grade {
         Grade::A | Grade::B => ui::GOOD,
         Grade::C => ui::CAUTION,
         Grade::D | Grade::F => ui::BAD,
     };
-    row("Грейд", ui::paint(style.bold(), format!("{:?}", r.grade)));
+    row("Grade", ui::paint(style.bold(), format!("{:?}", r.grade)));
 }
 
 fn risks(r: &IpReport) -> Vec<&'static str> {
     [
-        (r.datacenter, "датацентр"),
+        (r.datacenter, "datacenter"),
         (r.vpn, "VPN"),
-        (r.proxy, "публичный прокси"),
+        (r.proxy, "public proxy"),
         (r.tor, "Tor"),
-        (r.abuser, "жалобы на злоупотребления"),
+        (r.abuser, "abuse reports"),
     ]
     .into_iter()
     .filter_map(|(flag, name)| (flag == Some(true)).then_some(name))
@@ -237,7 +233,7 @@ impl Progress {
         self.done += 1;
         self.live += usize::from(r.latency.is_ok());
         if self.visible {
-            print!("\r  проверено {} из {}, отвечают {}", self.done, self.total, self.live);
+            print!("\r  checked {} of {}, responding {}", self.done, self.total, self.live);
             let _ = std::io::stdout().flush();
         }
     }
@@ -269,6 +265,6 @@ mod tests {
             risk: None,
             grade: Grade::F,
         };
-        assert_eq!(risks(&r), ["датацентр", "Tor"]);
+        assert_eq!(risks(&r), ["datacenter", "Tor"]);
     }
 }

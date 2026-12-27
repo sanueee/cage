@@ -47,11 +47,11 @@ impl fmt::Debug for GateToken {
 
 #[derive(Debug, thiserror::Error)]
 pub enum GateError {
-    #[error("соединение пришло не из контейнера-шлюза")]
+    #[error("the connection did not come from the gate container")]
     NotAGate,
-    #[error("неверный токен сессии")]
+    #[error("invalid session token")]
     BadToken,
-    #[error("шлюз не прислал заголовок вовремя")]
+    #[error("the gate did not send the header in time")]
     Timeout,
     #[error(transparent)]
     Io(#[from] std::io::Error),

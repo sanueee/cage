@@ -31,11 +31,11 @@ pub async fn run(app: &App, args: ProfileCommand) -> anyhow::Result<ExitCode> {
             match remove(&target).await {
                 Ok(true) => Ok(ExitCode::SUCCESS),
                 Ok(false) => {
-                    ui::note("ничего не удалено");
+                    ui::note("nothing was removed");
                     Ok(ExitCode::from(130))
                 }
                 Err(e) if e.is::<prompt::Interrupted>() => {
-                    ui::note("ничего не удалено");
+                    ui::note("nothing was removed");
                     Ok(ExitCode::from(130))
                 }
                 Err(e) => Err(e),
@@ -52,26 +52,25 @@ fn default_name(paths: &Paths) -> anyhow::Result<String> {
 
 fn short_summary(cfg: &Config) -> String {
     let folders = match cfg.mounts.len() {
-        0 => "без папок".to_owned(),
-        n => plural(n, ["папка", "папки", "папок"]),
+        0 => "no folders".to_owned(),
+        n => plural(n, ["folder", "folders"]),
     };
-    let proxy = if cfg.proxy.source.is_none() { "без прокси" } else { route_name(cfg.routing.default) };
+    let proxy = if cfg.proxy.source.is_none() { "no proxy" } else { route_name(cfg.routing.default) };
     let agents: Vec<_> = cfg.agents.iter().map(|a| a.command.as_str()).collect();
-    let agents = if agents.is_empty() { "без агентов".to_owned() } else { agents.join(", ") };
+    let agents = if agents.is_empty() { "no agents".to_owned() } else { agents.join(", ") };
     format!("{folders}, {proxy}, {agents}")
 }
 
 fn list(paths: &Paths) -> anyhow::Result<ExitCode> {
     let names = store::list_profiles(paths)?;
     if names.is_empty() {
-        ui::note("профилей ещё нет, создай первый: cage init");
+        ui::note("no profiles yet, create the first one: cage init");
         return Ok(ExitCode::SUCCESS);
     }
     let default = default_name(paths)?;
     let column = names.iter().map(|n| n.as_str().width()).max().unwrap_or(0) + 2;
     for name in &names {
-        let marker =
-            if name.as_str() == default { ui::paint(ui::DIM, "  (по умолчанию)") } else { String::new() };
+        let marker = if name.as_str() == default { ui::paint(ui::DIM, "  (default)") } else { String::new() };
         match store::load(&paths.profile_file(name)) {
             Ok(cfg) => {
                 // A closed pipe (`cage profile list | head -1`) is not an error.
@@ -86,10 +85,10 @@ fn list(paths: &Paths) -> anyhow::Result<ExitCode> {
 
 fn select(paths: &Paths, name: &ProfileName) -> anyhow::Result<ExitCode> {
     if !paths.profile_file(name).exists() {
-        bail!("профиля `{name}` нет. Список профилей: cage profile list");
+        bail!("there is no profile `{name}`. To list the profiles: cage profile list");
     }
     Settings { default_profile: Some(name.to_string()) }.save(paths)?;
-    ui::ok(format!("профиль {name} теперь используется по умолчанию"));
+    ui::ok(format!("profile {name} is now the default"));
     Ok(ExitCode::SUCCESS)
 }
 
@@ -131,7 +130,7 @@ async fn remove(app: &App) -> anyhow::Result<bool> {
     let name = &app.profile;
     let file = app.paths.profile_file(name);
     if !file.exists() {
-        bail!("профиля `{name}` нет. Список профилей: cage profile list");
+        bail!("there is no profile `{name}`. To list the profiles: cage profile list");
     }
     // A broken profile can be removed too.
     let cfg = store::load(&file).ok();
@@ -143,14 +142,16 @@ async fn remove(app: &App) -> anyhow::Result<bool> {
         _ => false,
     };
     if running || session::is_alive(app, &cfg.clone().unwrap_or_default()).await.is_some() {
-        bail!("сессия профиля `{name}` ещё открыта: выйди из контейнера, дождись конца cage start и повтори");
+        bail!(
+            "a session of profile `{name}` is still open: exit the container, wait until cage start ends and try again"
+        );
     }
 
-    ui::title(format!("Удаление профиля {name}"));
+    ui::title(format!("Removing profile {name}"));
     prompt::say(
-        "Будут удалены файл профиля, журнал сети и образы Docker. Подключённые папки этого компьютера не изменятся.",
+        "This deletes the profile file, the network log and the Docker images. The mounted folders of this computer do not change.",
     );
-    if prompt::confirm(&format!("Удалить профиль {name}?"), false)? != Some(true) {
+    if prompt::confirm(&format!("Remove profile {name}?"), false)? != Some(true) {
         return Ok(false);
     }
 
@@ -158,17 +159,17 @@ async fn remove(app: &App) -> anyhow::Result<bool> {
     let users = volume_users(&app.paths, &volume, name);
     let mut doomed = None;
     if let Err(e) = &docker {
-        ui::warn(format!("{e}. Образы и том {volume} останутся"));
+        ui::warn(format!("{e}. The images and the volume {volume} stay"));
     } else if !users.is_empty() {
-        ui::note(format!("том {volume} останется: его использует профиль {}", users.join(", ")));
+        ui::note(format!("the volume {volume} stays, profiles that use it: {}", users.join(", ")));
     } else {
         prompt::say(&format!(
-            "Домашняя папка контейнера лежит в томе {volume}: сессии агентов, вход в аккаунты, история и кеши. \
-             После удаления вернуть их нельзя.",
+            "The home folder of the container is kept in the volume {volume}: agent sessions, account logins, history \
+             and caches. Once deleted, they cannot be restored.",
         ));
-        match prompt::confirm(&format!("Удалить и том {volume}?"), false)? {
+        match prompt::confirm(&format!("Delete the volume {volume} as well?"), false)? {
             Some(true) => doomed = Some(volume.as_str()),
-            Some(false) => ui::note(format!("том {volume} останется, новый профиль {name} подхватит его")),
+            Some(false) => ui::note(format!("the volume {volume} stays, a new profile {name} will pick it up")),
             None => return Ok(false),
         }
     }
@@ -179,20 +180,20 @@ async fn remove(app: &App) -> anyhow::Result<bool> {
         d.remove(name, doomed).await?;
     }
     if let Err(e) = delete_entries(&unused_entries(&app.paths, name, None)) {
-        ui::warn(format!("запись осталась в системном хранилище: {e}"));
+        ui::warn(format!("an entry is left in the system password store: {e}"));
     }
     let state = app.paths.profile_state_dir(name);
     if state.exists() {
-        std::fs::remove_dir_all(&state).with_context(|| format!("не удалось удалить {}", state.display()))?;
+        std::fs::remove_dir_all(&state).with_context(|| format!("failed to delete {}", state.display()))?;
     }
-    std::fs::remove_file(&file).with_context(|| format!("не удалось удалить {}", file.display()))?;
-    ui::ok(format!("профиль {name} удалён"));
+    std::fs::remove_file(&file).with_context(|| format!("failed to delete {}", file.display()))?;
+    ui::ok(format!("profile {name} removed"));
 
     let left = store::list_profiles(&app.paths)?;
     if default_name(&app.paths)? == name.as_str() {
         let next = next_default(name, &left);
         if let Some(next) = &next {
-            ui::note(format!("по умолчанию теперь используется профиль {next}"));
+            ui::note(format!("the default profile is now {next}"));
         }
         Settings { default_profile: next }.save(&app.paths)?;
     }
@@ -229,7 +230,7 @@ mod tests {
 
     #[test]
     fn summary_is_one_short_line() {
-        assert_eq!(short_summary(&Config::default()), "без папок, без прокси, без агентов");
+        assert_eq!(short_summary(&Config::default()), "no folders, no proxy, no agents");
     }
 
     #[test]

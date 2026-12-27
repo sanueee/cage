@@ -16,11 +16,11 @@ pub fn write(files: &BTreeMap<String, String>, dir: &Path) -> io::Result<()> {
     let marker = dir.join(MARKER);
     if !marker.is_file() && fs::read_dir(dir)?.next().is_some() {
         return Err(io::Error::other(format!(
-            "{}: в папке лежат файлы, созданные не cage; перенеси их и повтори",
+            "{}: the folder contains files that were not created by cage; move them and try again",
             dir.display()
         )));
     }
-    write_private(&marker, "Папку создаёт cage, при следующей сборке её содержимое заменится.\n".as_bytes())?;
+    write_private(&marker, "This folder is created by cage, the next build replaces its contents.\n".as_bytes())?;
 
     let targets: BTreeMap<PathBuf, &String> = files.iter().map(|(path, text)| (dir.join(path), text)).collect();
     remove_stale(dir, &targets.keys().map(PathBuf::as_path).chain([marker.as_path()]).collect())?;

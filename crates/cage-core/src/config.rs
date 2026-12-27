@@ -159,13 +159,13 @@ impl Module {
 
     pub fn summary(self) -> &'static str {
         match self {
-            Self::Git => "git и ssh-клиент",
+            Self::Git => "git and the ssh client",
             Self::Gh => "GitHub CLI",
             Self::Node => "Node.js, npm, corepack",
             Self::Python => "Python 3, pip, venv",
-            Self::Rust => "rustc, cargo, clippy и компилятор C",
-            Self::Go => "компилятор и инструменты Go",
-            Self::Chromium => "headless Chromium и шрифты",
+            Self::Rust => "rustc, cargo, clippy and a C compiler",
+            Self::Go => "Go compiler and tools",
+            Self::Chromium => "headless Chromium and fonts",
             Self::Pdf => "poppler-utils, qpdf, pypdf, pdfplumber",
         }
     }

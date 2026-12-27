@@ -11,10 +11,10 @@ pub async fn run(app: &App, args: AttachArgs) -> anyhow::Result<ExitCode> {
     let cfg = app.load()?;
     let docker = Docker::locate()?;
     if !docker.is_running(&app.profile).await? {
-        anyhow::bail!("профиль `{0}` не запущен, начни с cage start --profile {0}", app.profile);
+        anyhow::bail!("profile `{0}` is not running, start it first: cage start --profile {0}", app.profile);
     }
     if session::is_alive(app, &cfg).await.is_none() {
-        ui::warn("окно с cage start закрыто, поэтому сети в контейнере нет; перезапусти: cage start");
+        ui::warn("the window with cage start is closed, so the container has no network; restart it: cage start");
     }
     let argv = if args.command.is_empty() { vec![cfg.container.shell] } else { args.command };
     // Ctrl+C belongs to the program in the container, not to this process.

@@ -17,7 +17,7 @@ pub fn checked_config(app: &App) -> anyhow::Result<Config> {
     let issues = validate::validate(&cfg, &app.paths);
     print_issues(&issues);
     if validate::has_errors(&issues) {
-        bail!("исправь профиль `{0}`: cage configure --profile {0}", app.profile);
+        bail!("fix the profile `{0}`: cage configure --profile {0}", app.profile);
     }
     Ok(cfg)
 }
@@ -72,7 +72,7 @@ pub async fn image_state(docker: &Docker, app: &App, wanted: &Artifacts) -> anyh
 /// instead of trusted: container engines differ in how they build networks.
 pub async fn check_isolation(docker: &Docker, app: &App, cfg: &Config) -> anyhow::Result<()> {
     if cfg.network.isolation == Isolation::Strict && docker.has_default_route(&app.profile).await? {
-        bail!("из контейнера есть выход в сеть мимо моста, хотя network.isolation = \"strict\"");
+        bail!("the container has a way to the network past the bridge although network.isolation = \"strict\"");
     }
     Ok(())
 }
@@ -87,7 +87,7 @@ pub fn engine_problems(cfg: &Config, engine: &EngineInfo) -> Vec<Issue> {
             severity: Severity::Warning,
             key: "docker".into(),
             message: format!(
-                "версия {} выпускает DNS-запросы из закрытой сети (CVE-2024-29018), обнови до 25.0.5 или новее",
+                "version {} lets DNS queries out of the closed network (CVE-2024-29018), update to 25.0.5 or newer",
                 engine.server_version
             ),
         });
@@ -96,7 +96,7 @@ pub fn engine_problems(cfg: &Config, engine: &EngineInfo) -> Vec<Issue> {
         out.push(Issue {
             severity: Severity::Error,
             key: "resources.cpus".into(),
-            message: format!("в конфиге {}, а Docker доступно ядер: {}", cfg.resources.cpus, engine.cpus),
+            message: format!("the config has {}, cores available to Docker: {}", cfg.resources.cpus, engine.cpus),
         });
     }
     if validate::parse_size(&cfg.resources.memory).is_some_and(|m| m > engine.memory_bytes) {
@@ -104,7 +104,7 @@ pub fn engine_problems(cfg: &Config, engine: &EngineInfo) -> Vec<Issue> {
             severity: Severity::Warning,
             key: "resources.memory".into(),
             message: format!(
-                "лимит {} больше памяти, выделенной Docker ({})",
+                "the limit {} is larger than the memory given to Docker ({})",
                 cfg.resources.memory,
                 ui::bytes(engine.memory_bytes)
             ),

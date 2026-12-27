@@ -55,7 +55,7 @@ fn a_folder_with_other_files_is_left_alone() {
     let tmp = tempfile::tempdir().unwrap();
     fs::write(tmp.path().join("thesis.md"), "mine").unwrap();
     let error = artifacts(&[("compose.yaml", "1")]).write_to(tmp.path()).unwrap_err();
-    assert!(error.to_string().contains("созданные не cage"), "{error}");
+    assert!(error.to_string().contains("not created by cage"), "{error}");
     let names: Vec<_> = fs::read_dir(tmp.path()).unwrap().map(|e| e.unwrap().file_name()).collect();
     assert_eq!(names, ["thesis.md"]);
 }

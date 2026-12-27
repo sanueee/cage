@@ -17,11 +17,11 @@ use cage_core::{Config, Paths, ProfileName, store};
 use clap::{Args, Parser, Subcommand};
 
 #[derive(Parser)]
-#[command(name = "cage", version, about = "Изолированная Linux-песочница для CLI-инструментов и AI-агентов")]
+#[command(name = "cage", version, about = "Isolated Linux sandbox for CLI tools and AI agents")]
 #[command(propagate_version = true, arg_required_else_help = true)]
 struct Cli {
-    /// Профиль конфигурации (по умолчанию выбранный через `cage profile use`)
-    #[arg(short, long, global = true, value_name = "ИМЯ")]
+    /// Configuration profile (default: the one chosen with `cage profile use`)
+    #[arg(short, long, global = true, value_name = "NAME")]
     profile: Option<ProfileName>,
     #[command(subcommand)]
     command: Command,
@@ -29,85 +29,85 @@ struct Cli {
 
 #[derive(Subcommand)]
 enum Command {
-    /// Создать профиль с помощью пошагового мастера
+    /// Create a profile with the step-by-step wizard
     Init(InitArgs),
-    /// Изменить любой раздел профиля через меню
+    /// Change any section of the profile through a menu
     Configure,
-    /// Сгенерировать Dockerfile и compose.yaml и собрать образ
+    /// Generate the Dockerfile and compose.yaml and build the image
     Build(BuildArgs),
-    /// Проверить прокси, поднять мосты и открыть сессию в контейнере
+    /// Check the proxy, start the bridges and open a session in the container
     Start(StartArgs),
-    /// Открыть ещё один терминал в работающем контейнере
+    /// Open one more terminal in the running container
     Attach(AttachArgs),
-    /// Показать журнал сетевого моста
+    /// Show the log of the network bridge
     Logs(LogsArgs),
-    /// Проверить Docker, конфиг, права, порты и прокси
+    /// Check Docker, the config, permissions, ports and the proxy
     Doctor,
-    /// Управление профилями
+    /// Manage profiles
     #[command(subcommand)]
     Profile(ProfileCommand),
 }
 
 #[derive(Args, Default)]
 pub struct InitArgs {
-    /// Заменить существующий профиль
+    /// Replace an existing profile
     #[arg(long)]
     pub force: bool,
 }
 
 #[derive(Args, Default)]
 pub struct BuildArgs {
-    /// Собрать без кеша слоёв
+    /// Build without the layer cache
     #[arg(long)]
     pub no_cache: bool,
-    /// Только сгенерировать файлы и показать, где они лежат
+    /// Only generate the files and show where they are
     #[arg(long)]
     pub dry_run: bool,
 }
 
 #[derive(Args, Default)]
 pub struct StartArgs {
-    /// Опросить весь список прокси и выбрать вручную
+    /// Check the whole proxy list and choose by hand
     #[arg(short, long)]
     pub check: bool,
-    /// Команда вместо оболочки, например: cage start -- claude
-    #[arg(last = true, value_name = "КОМАНДА")]
+    /// Command to run instead of the shell, for example: cage start -- claude
+    #[arg(last = true, value_name = "COMMAND")]
     pub command: Vec<String>,
 }
 
 #[derive(Args, Default)]
 pub struct AttachArgs {
-    /// Команда вместо оболочки
-    #[arg(last = true, value_name = "КОМАНДА")]
+    /// Command to run instead of the shell
+    #[arg(last = true, value_name = "COMMAND")]
     pub command: Vec<String>,
 }
 
 #[derive(Args, Default)]
 pub struct LogsArgs {
-    /// Следить за новыми событиями
+    /// Follow new events
     #[arg(short, long)]
     pub follow: bool,
-    /// Сколько последних событий показать
+    /// How many recent events to show
     #[arg(short = 'n', long, default_value_t = 50, value_name = "N")]
     pub lines: usize,
-    /// Живая панель: активные соединения, трафик и ошибки
+    /// Live dashboard: active connections, traffic and errors
     #[arg(long, conflicts_with_all = ["follow", "json"])]
     pub live: bool,
-    /// Только отказы и ошибки
+    /// Only failures
     #[arg(long)]
     pub failed: bool,
-    /// Исходные JSON-строки
+    /// Raw JSON lines
     #[arg(long)]
     pub json: bool,
 }
 
 #[derive(Subcommand)]
 pub enum ProfileCommand {
-    /// Список профилей
+    /// List profiles
     List,
-    /// Сделать профиль используемым по умолчанию
+    /// Make a profile the default one
     Use { name: ProfileName },
-    /// Удалить профиль; том с домашней папкой удаляется только с подтверждением
+    /// Remove a profile; the volume with the home folder is deleted only after a confirmation
     Remove { name: ProfileName },
 }
 
@@ -122,7 +122,7 @@ impl App {
     pub fn load(&self) -> anyhow::Result<Config> {
         match store::load(&self.paths.profile_file(&self.profile)) {
             Err(store::StoreError::NotFound(_)) => {
-                anyhow::bail!("профиля `{0}` ещё нет, создай его: cage init --profile {0}", self.profile)
+                anyhow::bail!("profile `{0}` does not exist yet, create it: cage init --profile {0}", self.profile)
             }
             other => Ok(other?),
         }
@@ -134,7 +134,7 @@ fn main() -> ExitCode {
     let runtime = match tokio::runtime::Runtime::new() {
         Ok(r) => r,
         Err(e) => {
-            ui::fail(format!("не удалось запустить cage: {e}"));
+            ui::fail(format!("failed to start cage: {e}"));
             return ExitCode::FAILURE;
         }
     };
@@ -148,7 +148,7 @@ fn main() -> ExitCode {
 }
 
 async fn run(cli: Cli) -> anyhow::Result<ExitCode> {
-    let paths = Paths::discover().context("не удалось определить домашнюю папку")?;
+    let paths = Paths::discover().context("failed to find the home folder")?;
     let profile = match cli.profile {
         Some(p) => p,
         None => match store::Settings::load(&paths)?.default_profile {

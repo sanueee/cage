@@ -15,16 +15,24 @@ jobs:
     strategy:
       matrix:
         include:
-          - { os: macos-latest, target: aarch64-apple-darwin }
-          - { os: macos-latest, target: x86_64-apple-darwin }
+          # Apple Silicon machines are often all taken, and GitHub cancels a job
+          # that has waited for 15 minutes. Intel ones build for both.
+          - { os: macos-26-intel, target: aarch64-apple-darwin }
+          - { os: macos-26-intel, target: x86_64-apple-darwin }
           - { os: windows-latest, target: x86_64-pc-windows-msvc }
     runs-on: ${{ matrix.os }}
     steps:
       - uses: actions/checkout@v7
       - run: rustup toolchain install stable --profile minimal -t ${{ matrix.target }} && rustup default stable
       - run: cargo build --release --locked --package cage-cli --target ${{ matrix.target }}
-      # Apple Silicon runs Intel binaries through Rosetta.
       - run: target/${{ matrix.target }}/release/cage --version
+        if: matrix.target != 'aarch64-apple-darwin'
+      # An Intel machine cannot start it. macOS refuses to run Apple Silicon
+      # programs without at least the signature that the linker adds.
+      - run: |
+          lipo target/${{ matrix.target }}/release/cage -verify_arch arm64
+          codesign --verify --strict --verbose=2 target/${{ matrix.target }}/release/cage
+        if: matrix.target == 'aarch64-apple-darwin'
       - name: Package
         shell: bash
         run: |

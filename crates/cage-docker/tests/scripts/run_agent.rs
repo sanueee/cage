@@ -102,9 +102,9 @@ fn every_failure_names_the_step_and_the_way_out() {
         (1, &[("HTTP_PROXY", "http://no-such-host.invalid:1")], "2/4", "cage start"),
         (closed_port(), &[], "3/4", "cage start"),
         // The gate accepts, but the bridge behind it is gone.
-        (silent.port, &[], "4/4 мост на хосте не отвечает", "cage start"),
-        (refusal.port, &[], "код ответа 502", "cage logs --failed"),
-        (refusal.port, &https, "код 502", "cage logs --failed"),
+        (silent.port, &[], "4/4 the bridge on the host does not answer", "cage start"),
+        (refusal.port, &[], "response code 502", "cage logs --failed"),
+        (refusal.port, &https, "(code 502)", "cage logs --failed"),
     ];
     for (port, env, what, hint) in cases {
         let out = start(&image, "run-agent", &["claude"], port, env);
@@ -133,7 +133,7 @@ fn wrappers_check_the_network_once() {
 fn a_blocked_agent_names_the_command_to_use() {
     let image = image();
     let proxy = Server::ok("203.0.113.7");
-    for (program, hint) in [("claude", "набери: ai"), ("lonely", "набери: run-agent lonely")] {
+    for (program, hint) in [("claude", "type: ai"), ("lonely", "type: run-agent lonely")] {
         let out = start(&image, program, &[], proxy.port, &[]);
         assert_eq!((out.status.code(), stdout(&out)), (Some(126), ""));
         assert!(stderr(&out).contains(hint), "{out:?}");

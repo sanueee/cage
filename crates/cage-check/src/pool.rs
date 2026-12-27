@@ -53,8 +53,8 @@ fn parse_ip(body: &[u8]) -> Result<IpAddr, CheckError> {
     // Dual-stack servers may report IPv4 clients as `::ffff:a.b.c.d`.
     text.parse().ok().or_else(from_json).map(|ip: IpAddr| ip.to_canonical()).ok_or_else(|| {
         CheckError::Body(match clean(text, 60) {
-            shown if shown.is_empty() => "вместо IP-адреса пришёл пустой ответ".into(),
-            shown => format!("вместо IP-адреса пришло: {shown}"),
+            shown if shown.is_empty() => "got an empty response instead of an IP address".into(),
+            shown => format!("got this instead of an IP address: {shown}"),
         })
     })
 }
@@ -188,13 +188,16 @@ mod tests {
             CheckError::Body(text) => text,
             other => panic!("{other:?}"),
         };
-        assert_eq!(text("").await, "вместо IP-адреса пришёл пустой ответ");
-        assert_eq!(text("\u{1b}[2J\u{1b}]0;pwned\u{7}\r\nhi").await, "вместо IP-адреса пришло: [2J]0;pwned hi");
+        assert_eq!(text("").await, "got an empty response instead of an IP address");
+        assert_eq!(
+            text("\u{1b}[2J\u{1b}]0;pwned\u{7}\r\nhi").await,
+            "got this instead of an IP address: [2J]0;pwned hi"
+        );
         for body in ["999.1.1.1", r#"["1.2.3.4"]"#, r#"{"ip": 5}"#, r#"{"origin": "1.2.3.4"}"#] {
             assert!(text(body).await.ends_with(body), "{body}");
         }
         assert!(text(&"я".repeat(5000)).await.chars().count() < 100);
-        assert_eq!(text(&"1".repeat(64 * 1024 + 1)).await, "ответ больше 64 КБ");
+        assert_eq!(text(&"1".repeat(64 * 1024 + 1)).await, "the response is larger than 64 KB");
         assert!(matches!(ip_from(answer("302 Found", "1.2.3.4")).await, Err(CheckError::Status(302))));
         assert!(matches!(ip_from("SSH-2.0-OpenSSH_9.9\r\n\r\n").await, Err(CheckError::Http(_))));
         assert!(matches!(ip_from("").await, Err(CheckError::Http(_))));

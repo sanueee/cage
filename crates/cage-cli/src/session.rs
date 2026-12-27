@@ -51,7 +51,7 @@ impl<'a> Session<'a> {
         let token = GateToken::random();
         let log = app.paths.log_file(&app.profile);
         let (events, log_writer) =
-            EventSink::to_file(&log).await.with_context(|| format!("не удалось создать журнал {}", log.display()))?;
+            EventSink::to_file(&log).await.with_context(|| format!("failed to create the log {}", log.display()))?;
 
         let bridge = Bridge::start(
             BridgeConfig {
@@ -65,7 +65,7 @@ impl<'a> Session<'a> {
             events.clone(),
         )
         .await
-        .with_context(|| port_hint("сетевой мост", "proxy_port", cfg.network.proxy_port))?;
+        .with_context(|| port_hint("the network bridge", "proxy_port", cfg.network.proxy_port))?;
 
         let clipboard = if cfg.clipboard.enabled {
             let server = cage_clip::start(
@@ -79,7 +79,7 @@ impl<'a> Session<'a> {
                 events,
             )
             .await
-            .with_context(|| port_hint("мост буфера обмена", "clipboard_port", cfg.network.clipboard_port))?;
+            .with_context(|| port_hint("the clipboard bridge", "clipboard_port", cfg.network.clipboard_port))?;
             Some(server)
         } else {
             None
@@ -100,7 +100,7 @@ impl<'a> Session<'a> {
         };
         if let Err(e) = state::write(&app.paths.session_file(&app.profile), &file) {
             session.close().await;
-            return Err(e).context("не удалось записать файл сессии");
+            return Err(e).context("failed to write the session file");
         }
         Ok(session)
     }
@@ -110,10 +110,10 @@ impl<'a> Session<'a> {
     }
 
     pub fn describe(&self) {
-        ui::ok(format!("сетевой мост: {}", self.bridge.local_addr()));
+        ui::ok(format!("network bridge: {}", self.bridge.local_addr()));
         match &self.clipboard {
-            Some(c) => ui::ok(format!("буфер обмена, только картинки: {}", c.local_addr())),
-            None => ui::note("буфер обмена отключён в конфиге"),
+            Some(c) => ui::ok(format!("clipboard, images only: {}", c.local_addr())),
+            None => ui::note("the clipboard is turned off in the config"),
         }
     }
 
@@ -121,7 +121,7 @@ impl<'a> Session<'a> {
     /// are reported but never stop the rest of the cleanup.
     pub async fn close(self) {
         if let Err(e) = self.docker.down(&self.app.profile).await {
-            ui::warn(format!("контейнер не удалось остановить: {e}"));
+            ui::warn(format!("failed to stop the container: {e}"));
         }
         self.bridge.shutdown().await;
         if let Some(c) = self.clipboard {
@@ -144,7 +144,7 @@ fn router(cfg: &Config) -> anyhow::Result<Router> {
 
 fn port_hint(what: &str, key: &str, port: u16) -> String {
     match port {
-        0 => format!("{what} не запустился"),
-        _ => format!("{what} не запустился на порту {port}; поставь network.{key} = 0, чтобы порт выбирался сам"),
+        0 => format!("{what} did not start"),
+        _ => format!("{what} did not start on port {port}; set network.{key} = 0 to have a free port picked"),
     }
 }

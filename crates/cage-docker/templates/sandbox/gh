@@ -1,6 +1,7 @@
 #!/bin/bash
-# Обёртка gh: берёт токен репозитория из ~/.git-credentials, где его хранит git.
-# Токен передаётся только через окружение: аргументы видны в списке процессов.
+# gh wrapper: takes the token of the repository from ~/.git-credentials, where
+# git keeps it. The token is passed only through the environment: arguments are
+# visible in the process list.
 set -u
 
 gh=/usr/bin/gh

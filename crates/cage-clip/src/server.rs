@@ -118,11 +118,11 @@ impl Server {
             (&Method::GET, "/targets") => self.targets().await,
             (&Method::GET, "/png") => self.png().await,
             (_, "/targets" | "/png") => {
-                let mut response = text(StatusCode::METHOD_NOT_ALLOWED, "здесь работает только GET");
+                let mut response = text(StatusCode::METHOD_NOT_ALLOWED, "only GET works here");
                 response.headers_mut().insert(ALLOW, HeaderValue::from_static("GET"));
                 return response;
             }
-            _ => return text(StatusCode::NOT_FOUND, "такого адреса нет, есть только /targets и /png"),
+            _ => return text(StatusCode::NOT_FOUND, "no such address, there are only /targets and /png"),
         };
         result.unwrap_or_else(|error| {
             let mut event = self.event(Kind::Fail);
@@ -165,7 +165,7 @@ impl Server {
             let _turn = turn;
             call(&*source)
         });
-        task.await.unwrap_or_else(|_| Err(ClipError::Unavailable("чтение прервалось из-за внутренней ошибки".into())))
+        task.await.unwrap_or_else(|_| Err(ClipError::Unavailable("an internal error interrupted the read".into())))
     }
 
     fn event(&self, kind: Kind) -> Event {
@@ -174,7 +174,7 @@ impl Server {
 }
 
 fn no_image() -> Response<Full<Bytes>> {
-    text(StatusCode::NOT_FOUND, "в буфере обмена нет изображения")
+    text(StatusCode::NOT_FOUND, "no image in the clipboard")
 }
 
 fn text(status: StatusCode, line: &str) -> Response<Full<Bytes>> {

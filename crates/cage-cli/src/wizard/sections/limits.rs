@@ -23,17 +23,17 @@ pub fn for_this_machine() -> Resources {
 }
 
 fn describe(r: &Resources) -> String {
-    format!("память {}, CPU {}, /tmp {}", r.memory, r.cpus, r.tmp_size)
+    format!("memory {}, CPU {}, /tmp {}", r.memory, r.cpus, r.tmp_size)
 }
 
 pub fn edit(cfg: &mut Config) -> anyhow::Result<bool> {
     let ours = for_this_machine();
-    let mut options = vec![(Answer::Keep, describe(&cfg.resources), "оставить так".into())];
+    let mut options = vec![(Answer::Keep, describe(&cfg.resources), "keep as is".into())];
     if describe(&ours) != describe(&cfg.resources) {
-        options.push((Answer::Recommended, describe(&ours), "по размеру этого компьютера".into()));
+        options.push((Answer::Recommended, describe(&ours), "to fit this computer".into()));
     }
-    options.push((Answer::Manual, "задать вручную".into(), String::new()));
-    while let Some(answer) = prompt::choose("Лимиты:", options.clone(), 0)? {
+    options.push((Answer::Manual, "set by hand".into(), String::new()));
+    while let Some(answer) = prompt::choose("Limits:", options.clone(), 0)? {
         match answer {
             Answer::Keep => return Ok(true),
             Answer::Recommended => {
@@ -54,14 +54,14 @@ pub fn edit(cfg: &mut Config) -> anyhow::Result<bool> {
 
 fn ask(now: &Resources) -> anyhow::Result<Option<Resources>> {
     let cores = std::thread::available_parallelism().map_or(0, usize::from);
-    let help = "Число с буквой m или g, например 512m или 8g";
-    let Some(memory) = prompt::text("Память:", &now.memory, help, check_size)? else { return Ok(None) };
-    let help = format!("Сколько ядер можно занять. На этом компьютере их {cores}");
+    let help = "A number with the letter m or g, for example 512m or 8g";
+    let Some(memory) = prompt::text("Memory:", &now.memory, help, check_size)? else { return Ok(None) };
+    let help = format!("How many cores the container may use. This computer has {cores}");
     let Some(cpus) = prompt::text("CPU:", &now.cpus.to_string(), &help, |s| parse_cpus(s, cores).map(drop))? else {
         return Ok(None);
     };
-    let help = "Папка /tmp живёт в памяти и очищается при выходе";
-    let Some(tmp_size) = prompt::text("Размер /tmp:", &now.tmp_size, help, check_size)? else { return Ok(None) };
+    let help = "The /tmp folder lives in memory and is cleared on exit";
+    let Some(tmp_size) = prompt::text("Size of /tmp:", &now.tmp_size, help, check_size)? else { return Ok(None) };
     let cpus = parse_cpus(&cpus, cores).unwrap_or(now.cpus);
     Ok(Some(Resources { memory, cpus, tmp_size, ..now.clone() }))
 }
@@ -69,7 +69,7 @@ fn ask(now: &Resources) -> anyhow::Result<Option<Resources>> {
 fn check_size(s: &str) -> Result<(), String> {
     match parse_size(s) {
         Some(b) if b >= 1 << 20 => Ok(()),
-        _ => Err("нужен размер не меньше 1m, например 512m или 4g".into()),
+        _ => Err("must be a size of at least 1m, for example 512m or 4g".into()),
     }
 }
 
@@ -77,8 +77,8 @@ fn check_size(s: &str) -> Result<(), String> {
 fn parse_cpus(s: &str, cores: usize) -> Result<f64, String> {
     match s.trim().replace(',', ".").parse::<f64>() {
         Ok(n) if n.is_finite() && n >= 0.1 && (cores == 0 || n <= cores as f64) => Ok(n),
-        Ok(n) if n > cores as f64 => Err(format!("столько ядер нет, доступно {cores}")),
-        _ => Err("нужно число не меньше 0.1, например 2 или 1.5".into()),
+        Ok(n) if n > cores as f64 => Err(format!("there are not that many cores, available: {cores}")),
+        _ => Err("must be a number of at least 0.1, for example 2 or 1.5".into()),
     }
 }
 
@@ -89,9 +89,9 @@ mod tests {
     #[test]
     fn recommendation_follows_the_machine_and_is_valid() {
         let of = |cores| describe(&recommended(cores));
-        assert_eq!(of(1), "память 2g, CPU 1, /tmp 512m");
-        assert_eq!(of(8), "память 8g, CPU 4, /tmp 512m");
-        assert_eq!(of(64), "память 8g, CPU 8, /tmp 512m");
+        assert_eq!(of(1), "memory 2g, CPU 1, /tmp 512m");
+        assert_eq!(of(8), "memory 8g, CPU 4, /tmp 512m");
+        assert_eq!(of(64), "memory 8g, CPU 8, /tmp 512m");
         assert!(check_size(&recommended(4).memory).is_ok());
     }
 
@@ -99,7 +99,7 @@ mod tests {
     fn numbers_are_checked() {
         assert_eq!(parse_cpus("1,5", 4), Ok(1.5));
         assert_eq!(parse_cpus("16", 0), Ok(16.0));
-        for bad in ["", "0", "-1", "nan", "inf", "8", "два"] {
+        for bad in ["", "0", "-1", "nan", "inf", "8", "two"] {
             assert!(parse_cpus(bad, 4).is_err(), "{bad}");
         }
         assert!(check_size("4").is_err() && check_size("4g").is_ok());

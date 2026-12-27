@@ -28,13 +28,13 @@ const MAX_LOOKUPS: usize = 64;
 
 #[derive(Debug, thiserror::Error)]
 pub(crate) enum DirectError {
-    #[error("имя не найдено")]
+    #[error("name not found")]
     NotFound,
-    #[error("имя не найдено ({0})")]
+    #[error("name not found ({0})")]
     Resolve(io::Error),
-    #[error("адрес {0} заблокирован SSRF-фильтром: {1}")]
+    #[error("{0} is blocked by the SSRF filter: {1}")]
     Blocked(IpAddr, String),
-    #[error("сервер не ответил за {} с", .0.as_secs_f32())]
+    #[error("server did not answer within {} s", .0.as_secs_f32())]
     Timeout(Duration),
     #[error("{}", io_text(.0))]
     Connect(io::Error),
@@ -43,12 +43,12 @@ pub(crate) enum DirectError {
 /// Plain wording for the errors people actually meet.
 pub(crate) fn io_text(e: &io::Error) -> String {
     match e.kind() {
-        io::ErrorKind::ConnectionRefused => "соединение отклонено".into(),
-        io::ErrorKind::ConnectionReset | io::ErrorKind::ConnectionAborted => "соединение сброшено".into(),
-        io::ErrorKind::HostUnreachable => "хост недоступен".into(),
-        io::ErrorKind::NetworkUnreachable => "сеть недоступна".into(),
-        io::ErrorKind::TimedOut => "сервер не ответил вовремя".into(),
-        io::ErrorKind::UnexpectedEof => "соединение закрыто раньше времени".into(),
+        io::ErrorKind::ConnectionRefused => "connection refused".into(),
+        io::ErrorKind::ConnectionReset | io::ErrorKind::ConnectionAborted => "connection reset".into(),
+        io::ErrorKind::HostUnreachable => "host unreachable".into(),
+        io::ErrorKind::NetworkUnreachable => "network unreachable".into(),
+        io::ErrorKind::TimedOut => "server did not answer in time".into(),
+        io::ErrorKind::UnexpectedEof => "connection closed too early".into(),
         _ => e.to_string(),
     }
 }
@@ -149,9 +149,9 @@ fn own_network(ip: IpAddr) -> io::Result<Option<&'static str>> {
 
 fn same_network(ip: IpAddr, local: IpAddr) -> Option<&'static str> {
     match (ip, local) {
-        _ if ip == local => Some("это адрес самого хоста"),
+        _ if ip == local => Some("address of the host itself"),
         (IpAddr::V6(a), IpAddr::V6(b)) if a.segments()[..4] == b.segments()[..4] => {
-            Some("адрес из домашней сети хоста (та же подсеть IPv6 /64)")
+            Some("address from the home network of the host (the same IPv6 /64 subnet)")
         }
         _ => None,
     }

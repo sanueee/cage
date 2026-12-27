@@ -21,13 +21,13 @@ pub struct Pending {
 }
 
 pub const PROXY_TEMPLATE: &str = "\
-# Список SOCKS5-прокси для cage, по одному в строке. Пустые строки и строки с # пропускаются.
-# Подходят форматы:
-#   socks5://логин:пароль@адрес:порт#название
-#   логин:пароль@адрес:порт
-#   адрес:порт:логин:пароль
-#   адрес:порт
-# Файл остаётся на этом компьютере, контейнер его не видит.
+# SOCKS5 proxies for cage, one per line. Empty lines and lines with # are skipped.
+# Accepted formats:
+#   socks5://user:password@host:port#name
+#   user:password@host:port
+#   host:port:user:password
+#   host:port
+# The file stays on this computer, the container does not see it.
 ";
 
 /// Names of the entries the wizard itself creates for a profile.
@@ -52,8 +52,8 @@ impl Pending {
     /// Everything [`Self::commit`] would store, for the final confirmation.
     /// Answers the user changed their mind about are not in it.
     pub fn planned(&self, cfg: &Config, paths: &Paths) -> Vec<String> {
-        let entries = self.used(cfg).map(|(name, _)| format!("запись {name} в системном хранилище"));
-        entries.chain(self.new_file(cfg, paths).map(|f| format!("новый файл {}", f.display()))).collect()
+        let entries = self.used(cfg).map(|(name, _)| format!("entry {name} in the system password store"));
+        entries.chain(self.new_file(cfg, paths).map(|f| format!("new file {}", f.display()))).collect()
     }
 
     fn used(&self, cfg: &Config) -> impl Iterator<Item = (&String, &Secret)> {
@@ -82,7 +82,7 @@ impl Pending {
         }
         let Some(file) = self.new_file(cfg, paths) else { return Ok(None) };
         write_private(&file, PROXY_TEMPLATE.as_bytes())
-            .with_context(|| format!("не удалось создать {}", file.display()))?;
+            .with_context(|| format!("failed to create {}", file.display()))?;
         Ok(Some(file))
     }
 }
@@ -115,8 +115,8 @@ pub fn delete_entries(names: &[String]) -> Result<(), SecretError> {
 
 /// Recognised proxies and one message per bad line, never the content.
 pub fn list_report(list: &ProxyList) -> (String, Vec<String>) {
-    let bad = list.errors.iter().map(|(line, why)| format!("строка {line}: {why}")).collect();
-    (format!("распознано: {}", plural(list.proxies.len(), ["прокси", "прокси", "прокси"])), bad)
+    let bad = list.errors.iter().map(|(line, why)| format!("line {line}: {why}")).collect();
+    (format!("recognized: {}", plural(list.proxies.len(), ["proxy", "proxies"])), bad)
 }
 
 /// Raw lines of a stored list with the text that is safe to show for each.
@@ -147,9 +147,9 @@ mod tests {
     fn reports_never_quote_the_list() {
         let text = "bob:hunter2@h.net:1080\n\n# x\nhunter2 garbage\nhttp://bob:hunter2@h:1\n";
         let (summary, bad) = list_report(&parse_list(text));
-        assert_eq!(summary, "распознано: 1 прокси");
+        assert_eq!(summary, "recognized: 1 proxy");
         assert_eq!(bad.len(), 2);
-        assert!(bad[0].starts_with("строка 4:") && bad[1].starts_with("строка 5:"), "{bad:?}");
+        assert!(bad[0].starts_with("line 4:") && bad[1].starts_with("line 5:"), "{bad:?}");
         assert!(!format!("{summary}{bad:?}").contains("hunter2"));
         let lines = list_lines(text);
         assert_eq!(lines.len(), 1);

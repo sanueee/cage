@@ -10,14 +10,14 @@ use crate::{
 
 pub fn edit(cfg: &mut Config, wiz: &mut Wizard) -> anyhow::Result<bool> {
     let providers = [
-        (Provider::None, "не проверять", "cage покажет только внешний IP"),
-        (Provider::IpapiIs, "ipapi.is", "риски показывает только с ключом"),
-        (Provider::ProxycheckIo, "proxycheck.io", "можно без ключа, но запросов меньше"),
-        (Provider::IpQualityScore, "ipqualityscore", "нужен ключ с ipqualityscore.com"),
+        (Provider::None, "do not check", "cage shows only the external IP"),
+        (Provider::IpapiIs, "ipapi.is", "shows risks only with a key"),
+        (Provider::ProxycheckIo, "proxycheck.io", "works without a key, but allows fewer requests"),
+        (Provider::IpQualityScore, "ipqualityscore", "needs a key from ipqualityscore.com"),
     ];
     let start = providers.iter().position(|p| p.0 == cfg.reputation.provider).unwrap_or(0);
     let options: Vec<_> = providers.iter().map(|(p, name, about)| (*p, (*name).into(), (*about).into())).collect();
-    while let Some(provider) = prompt::choose("Кто оценивает IP прокси?", options.clone(), start)? {
+    while let Some(provider) = prompt::choose("Who rates the IP of the proxy?", options.clone(), start)? {
         let key = if provider == Provider::None {
             Some(SecretRef::None)
         } else {
@@ -44,23 +44,19 @@ enum KeyAnswer {
 fn ask_key(current: &SecretRef, required: bool, cfg: &Config, wiz: &mut Wizard) -> anyhow::Result<Option<SecretRef>> {
     let mut options = Vec::new();
     if !current.is_none() {
-        options.push((KeyAnswer::Keep, "оставить текущий".to_owned(), source_name(current)));
+        options.push((KeyAnswer::Keep, "keep the current one".to_owned(), source_name(current)));
     }
-    let about = if keychain_supported() {
-        keychain_name()
-    } else {
-        "указать файл или переменную окружения"
-    };
-    options.push((KeyAnswer::New, "задать ключ".into(), about.into()));
+    let about = if keychain_supported() { keychain_name() } else { "give a file or an environment variable" };
+    options.push((KeyAnswer::New, "set a key".into(), about.into()));
     if !required {
-        options.push((KeyAnswer::Without, "без ключа".into(), String::new()));
+        options.push((KeyAnswer::Without, "without a key".into(), String::new()));
     }
-    while let Some(answer) = prompt::choose("API-ключ:", options.clone(), 0)? {
+    while let Some(answer) = prompt::choose("API key:", options.clone(), 0)? {
         let key = match answer {
             KeyAnswer::Keep => Some(current.clone()),
             KeyAnswer::Without => Some(SecretRef::None),
             KeyAnswer::New if keychain_supported() => {
-                prompt::secret("Ключ:", "ввод скрыт; ключ останется на этом компьютере")?
+                prompt::secret("Key:", "the input is hidden; the key stays on this computer")?
                     .map(|k| Secret::new(k.expose().trim()))
                     .filter(|k| !k.is_empty())
                     .map(|k| wiz.pending.put(key_entry(wiz.profile), k))
@@ -77,17 +73,17 @@ fn ask_key(current: &SecretRef, required: bool, cfg: &Config, wiz: &mut Wizard) 
 /// Where there is no keychain, the config can only point to the key.
 fn ask_reference(current: &SecretRef, cfg: &Config, wiz: &Wizard) -> anyhow::Result<Option<SecretRef>> {
     let places = vec![
-        (false, "файл".into(), "в файле лежит только ключ".into()),
-        (true, "переменная окружения".into(), "cage прочитает её при запуске".into()),
+        (false, "file".into(), "the file contains only the key".into()),
+        (true, "environment variable".into(), "cage reads it at startup".into()),
     ];
     let start = usize::from(matches!(current, SecretRef::Env(_)));
-    let source = match prompt::choose("Где лежит ключ?", places, start)? {
+    let source = match prompt::choose("Where is the key?", places, start)? {
         None => None,
-        Some(false) => ask_file("Файл с ключом:", current, cfg, wiz)?,
-        Some(true) => ask_env(current, "CAGE_REPUTATION_KEY", "Сам ключ сюда вводить не нужно")?,
+        Some(false) => ask_file("File with the key:", current, cfg, wiz)?,
+        Some(true) => ask_env(current, "CAGE_REPUTATION_KEY", "Do not type the key itself here")?,
     };
     if let Some(Err(e)) = source.as_ref().map(SecretRef::read) {
-        ui::warn(format!("{e}. Исправь это до cage start"));
+        ui::warn(format!("{e}. Fix this before cage start"));
     }
     Ok(source)
 }

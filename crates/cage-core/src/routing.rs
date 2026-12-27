@@ -39,15 +39,15 @@ pub enum Pattern {
 
 #[derive(Debug, Clone, PartialEq, Eq, thiserror::Error)]
 pub enum RuleError {
-    #[error("пустое правило")]
+    #[error("empty rule")]
     Empty,
-    #[error("`{0}`: укажи только домен, без схемы, порта и пути")]
+    #[error("`{0}`: give only a domain, without a scheme, port or path")]
     NotADomain(String),
-    #[error("`{0}`: маска допустима только в начале, например *.example.com")]
+    #[error("`{0}`: a mask is allowed only at the start, for example *.example.com")]
     BadMask(String),
-    #[error("`{0}`: для всего трафика используй routing.default")]
+    #[error("`{0}`: use routing.default for all traffic")]
     CatchAll(String),
-    #[error("`{0}` указан и в proxy, и в direct")]
+    #[error("`{0}` is listed in both proxy and direct")]
     Conflict(String),
 }
 

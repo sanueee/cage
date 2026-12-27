@@ -26,7 +26,7 @@ pub enum Section {
     Image,
 }
 
-const RULES: [&str; 3] = ["правило", "правила", "правил"];
+const RULES: [&str; 2] = ["rule", "rules"];
 
 enum Value {
     One(String),
@@ -57,7 +57,7 @@ fn opaque(name: &'static str, shown: String, raw: String) -> Field {
 }
 
 pub fn yes_no(v: bool) -> &'static str {
-    if v { "да" } else { "нет" }
+    if v { "yes" } else { "no" }
 }
 
 pub fn route_name(r: Route) -> &'static str {
@@ -69,7 +69,7 @@ pub fn route_name(r: Route) -> &'static str {
 
 pub fn provider_name(p: Provider) -> &'static str {
     match p {
-        Provider::None => "не проверять",
+        Provider::None => "do not check",
         Provider::IpapiIs => "ipapi.is",
         Provider::ProxycheckIo => "proxycheck.io",
         Provider::IpQualityScore => "ipqualityscore",
@@ -79,17 +79,17 @@ pub fn provider_name(p: Provider) -> &'static str {
 /// A reference is safe to show: it names the place, not the secret.
 pub fn source_name(s: &SecretRef) -> String {
     match s {
-        SecretRef::None => "нет".into(),
-        SecretRef::Keychain(n) => format!("системное хранилище, запись {n}"),
-        SecretRef::Env(v) => format!("переменная {v}"),
-        SecretRef::File(p) => format!("файл {}", tidy_host(&p.display().to_string())),
+        SecretRef::None => "none".into(),
+        SecretRef::Keychain(n) => format!("system password store, entry {n}"),
+        SecretRef::Env(v) => format!("variable {v}"),
+        SecretRef::File(p) => format!("file {}", tidy_host(&p.display().to_string())),
     }
 }
 
 fn mode_name(m: MountMode) -> &'static str {
     match m {
-        MountMode::Ro => "только чтение",
-        MountMode::Rw => "чтение и запись",
+        MountMode::Ro => "read-only",
+        MountMode::Rw => "read and write",
     }
 }
 
@@ -116,19 +116,19 @@ impl Section {
 
     pub fn title(self) -> &'static str {
         match self {
-            Self::Folders => "Папки",
-            Self::Tools => "Инструменты",
-            Self::Proxy => "Прокси",
-            Self::Routing => "Маршруты",
-            Self::Reputation => "Проверка IP",
-            Self::Limits => "Лимиты",
-            Self::Container => "Контейнер",
-            Self::Network => "Сеть",
-            Self::Clipboard => "Буфер обмена",
-            Self::Security => "Безопасность",
-            Self::Agents => "Агенты",
+            Self::Folders => "Folders",
+            Self::Tools => "Tools",
+            Self::Proxy => "Proxy",
+            Self::Routing => "Routes",
+            Self::Reputation => "IP check",
+            Self::Limits => "Limits",
+            Self::Container => "Container",
+            Self::Network => "Network",
+            Self::Clipboard => "Clipboard",
+            Self::Security => "Security",
+            Self::Agents => "Agents",
             Self::Git => "Git",
-            Self::Image => "Образ",
+            Self::Image => "Image",
         }
     }
 }
@@ -140,14 +140,14 @@ fn fields(section: Section, c: &Config) -> Vec<Field> {
             vec![many("", c.mounts.iter().map(|m| format!("{} -> {} ({})", m.host, m.container, mode_name(m.mode))))]
         }
         Section::Tools => vec![
-            many("модули", e.modules.iter().map(ToString::to_string)),
+            many("modules", e.modules.iter().map(ToString::to_string)),
             many("apt", e.apt.clone()),
             many("pip", e.pip.clone()),
             many("npm", e.npm.clone()),
         ],
         Section::Proxy => vec![one("", source_name(&c.proxy.source))],
         Section::Routing => vec![
-            one("по умолчанию", route_name(c.routing.default)),
+            one("default", route_name(c.routing.default)),
             many("proxy", c.routing.proxy.clone()),
             many("direct", c.routing.direct.clone()),
         ],
@@ -155,42 +155,41 @@ fn fields(section: Section, c: &Config) -> Vec<Field> {
             let provider = provider_name(c.reputation.provider);
             vec![match c.reputation.provider {
                 Provider::None => one("", provider),
-                _ => one("", format!("{provider}, ключ: {}", source_name(&c.reputation.api_key))),
+                _ => one("", format!("{provider}, key: {}", source_name(&c.reputation.api_key))),
             }]
         }
         Section::Limits => {
-            vec![one("память", &c.resources.memory), one("CPU", c.resources.cpus), one("/tmp", &c.resources.tmp_size)]
+            vec![one("memory", &c.resources.memory), one("CPU", c.resources.cpus), one("/tmp", &c.resources.tmp_size)]
         }
         Section::Container => vec![
-            one("пользователь", &c.container.user),
-            one("оболочка", &c.container.shell),
-            one("стартовая папка", c.container.effective_workdir()),
+            one("user", &c.container.user),
+            one("shell", &c.container.shell),
+            one("starting folder", c.container.effective_workdir()),
         ],
         Section::Network => vec![
-            one("изоляция", isolation_name(c.network.isolation)),
-            one("таймаут", format!("{} с", c.network.connect_timeout_secs)),
-            one("адрес для проверки IP", &c.network.ip_check_url),
-            one("адрес для проверки прокси", &c.network.liveness_url),
+            one("isolation", isolation_name(c.network.isolation)),
+            one("timeout", format!("{} s", c.network.connect_timeout_secs)),
+            one("IP check address", &c.network.ip_check_url),
+            one("proxy check address", &c.network.liveness_url),
         ],
-        Section::Clipboard => vec![
-            one("картинки из буфера", yes_no(c.clipboard.enabled)),
-            one("размер", format!("до {} МБ", c.clipboard.max_mb)),
-        ],
+        Section::Clipboard => {
+            vec![one("images", yes_no(c.clipboard.enabled)), one("size", format!("up to {} MB", c.clipboard.max_mb))]
+        }
         Section::Security => vec![
-            one("корень только для чтения", yes_no(c.security.read_only)),
-            one("запрет повышения прав", yes_no(c.security.no_new_privileges)),
-            one("запрет запуска из /tmp", yes_no(c.security.tmp_noexec)),
-            many("снятые capabilities", c.security.cap_drop.clone()),
-            many("добавленные capabilities", c.security.cap_add.clone()),
+            one("read-only root", yes_no(c.security.read_only)),
+            one("privilege escalation blocked", yes_no(c.security.no_new_privileges)),
+            one("running from /tmp blocked", yes_no(c.security.tmp_noexec)),
+            many("dropped capabilities", c.security.cap_drop.clone()),
+            many("extra capabilities", c.security.cap_add.clone()),
         ],
         Section::Agents => vec![many("", c.agents.iter().map(agent_line))],
         Section::Git => vec![
-            one("токен на каждый репозиторий", yes_no(c.git.per_repo_tokens)),
-            one("имя", or(&c.git.user_name, "не задано")),
-            one("почта", or(&c.git.user_email, "не задана")),
+            one("token per repository", yes_no(c.git.per_repo_tokens)),
+            one("name", or(&c.git.user_name, "not set")),
+            one("email", or(&c.git.user_email, "not set")),
         ],
         Section::Image => vec![
-            opaque("переменные", join(e.env.keys()), format!("{:?}", e.env)),
+            opaque("variables", join(e.env.keys()), format!("{:?}", e.env)),
             opaque("Dockerfile", dockerfile_size(&e.dockerfile), e.dockerfile.clone()),
         ],
     }
@@ -217,14 +216,14 @@ pub fn isolation_name(i: Isolation) -> &'static str {
 
 fn dockerfile_size(text: &str) -> String {
     match text.lines().count() {
-        0 => "нет".into(),
-        n => plural(n, ["строка", "строки", "строк"]),
+        0 => "none".into(),
+        n => plural(n, ["line", "lines"]),
     }
 }
 
 fn join(items: impl IntoIterator<Item = impl ToString>) -> String {
     let all: Vec<_> = items.into_iter().map(|i| i.to_string()).collect();
-    if all.is_empty() { "нет".into() } else { all.join(", ") }
+    if all.is_empty() { "none".into() } else { all.join(", ") }
 }
 
 fn difference(old: &Value, new: &Value) -> Option<String> {
@@ -240,18 +239,18 @@ fn difference(old: &Value, new: &Value) -> Option<String> {
             }
             let mut parts = Vec::new();
             if !added.is_empty() {
-                parts.push(format!("добавлено {}", added.join(", ")));
+                parts.push(format!("added {}", added.join(", ")));
             }
             if !removed.is_empty() {
-                parts.push(format!("убрано {}", removed.join(", ")));
+                parts.push(format!("removed {}", removed.join(", ")));
             }
             if parts.is_empty() && a != b {
-                parts.push("изменён порядок".into());
+                parts.push("order changed".into());
             }
             (!parts.is_empty()).then(|| parts.join("; "))
         }
         (Value::Opaque { shown: a, raw: x }, Value::Opaque { shown: b, raw: y }) if a == b => {
-            (x != y).then(|| "изменено содержимое".into())
+            (x != y).then(|| "contents changed".into())
         }
         (Value::One(a) | Value::Opaque { shown: a, .. }, Value::One(b) | Value::Opaque { shown: b, .. }) => {
             (a != b).then(|| format!("{a} -> {b}"))
@@ -263,22 +262,18 @@ fn difference(old: &Value, new: &Value) -> Option<String> {
 /// One menu line about the current value.
 pub fn brief(section: Section, c: &Config) -> String {
     match section {
-        Section::Folders if c.mounts.is_empty() => "не подключены".into(),
+        Section::Folders if c.mounts.is_empty() => "none mounted".into(),
         Section::Folders => join(c.mounts.iter().map(|m| format!("{} ({})", m.host, m.mode))),
         Section::Tools => {
             let e = &c.environment;
             let extra = e.apt.len() + e.pip.len() + e.npm.len();
             let modules = join(e.resolved_modules());
-            if extra == 0 {
-                modules
-            } else {
-                format!("{modules} + {}", plural(extra, ["пакет", "пакета", "пакетов"]))
-            }
+            if extra == 0 { modules } else { format!("{modules} + {}", plural(extra, ["package", "packages"])) }
         }
-        Section::Proxy if c.proxy.source.is_none() => "не используется, всё идёт напрямую".into(),
+        Section::Proxy if c.proxy.source.is_none() => "not used, all traffic goes directly".into(),
         Section::Proxy => source_name(&c.proxy.source),
         Section::Routing => {
-            let mut out = format!("по умолчанию {}", route_name(c.routing.default));
+            let mut out = format!("default {}", route_name(c.routing.default));
             for (name, rules) in [("proxy", &c.routing.proxy), ("direct", &c.routing.direct)] {
                 if !rules.is_empty() {
                     out += &format!(", {name}: {}", plural(rules.len(), RULES));
@@ -286,39 +281,39 @@ pub fn brief(section: Section, c: &Config) -> String {
             }
             out
         }
-        Section::Reputation if c.reputation.provider == Provider::None => "без проверки репутации".into(),
+        Section::Reputation if c.reputation.provider == Provider::None => "no reputation check".into(),
         Section::Reputation => {
-            let key = if c.reputation.api_key.is_none() { "без ключа" } else { "с ключом" };
+            let key = if c.reputation.api_key.is_none() { "without a key" } else { "with a key" };
             format!("{}, {key}", provider_name(c.reputation.provider))
         }
         Section::Limits => {
-            format!("память {}, CPU {}, /tmp {}", c.resources.memory, c.resources.cpus, c.resources.tmp_size)
+            format!("memory {}, CPU {}, /tmp {}", c.resources.memory, c.resources.cpus, c.resources.tmp_size)
         }
         Section::Container => {
-            format!("{}, {}, старт в {}", c.container.user, c.container.shell, c.container.effective_workdir())
+            format!("{}, {}, starts in {}", c.container.user, c.container.shell, c.container.effective_workdir())
         }
         Section::Network => {
-            format!("{}, таймаут {} с", isolation_name(c.network.isolation), c.network.connect_timeout_secs)
+            format!("{}, timeout {} s", isolation_name(c.network.isolation), c.network.connect_timeout_secs)
         }
-        Section::Clipboard if c.clipboard.enabled => format!("картинки до {} МБ", c.clipboard.max_mb),
-        Section::Clipboard => "выключен".into(),
+        Section::Clipboard if c.clipboard.enabled => format!("images up to {} MB", c.clipboard.max_mb),
+        Section::Clipboard => "off".into(),
         Section::Security => match weakened(c).as_slice() {
-            [] => "все ограничения включены".into(),
-            list => format!("ослаблено: {}", list.join(", ")),
+            [] => "all restrictions are on".into(),
+            list => format!("weakened: {}", list.join(", ")),
         },
         Section::Agents => join(c.agents.iter().map(|a| &a.command)),
         Section::Git => {
             let who = match (c.git.user_name.as_str(), c.git.user_email.as_str()) {
-                ("", "") => "автор не задан".to_owned(),
+                ("", "") => "no author set".to_owned(),
                 (name, "") => name.to_owned(),
                 ("", mail) => mail.to_owned(),
                 (name, mail) => format!("{name} <{mail}>"),
             };
-            if c.git.per_repo_tokens { format!("токен на репозиторий, {who}") } else { who }
+            if c.git.per_repo_tokens { format!("token per repository, {who}") } else { who }
         }
         Section::Image => {
             let e = &c.environment;
-            format!("переменные: {}, Dockerfile: {}", e.env.len(), dockerfile_size(&e.dockerfile))
+            format!("variables: {}, Dockerfile: {}", e.env.len(), dockerfile_size(&e.dockerfile))
         }
     }
 }
@@ -326,11 +321,11 @@ pub fn brief(section: Section, c: &Config) -> String {
 fn weakened(c: &Config) -> Vec<&'static str> {
     let s = &c.security;
     [
-        (!s.read_only, "запись в корень"),
-        (!s.no_new_privileges, "повышение прав"),
-        (!s.tmp_noexec, "запуск из /tmp"),
-        (!s.cap_drop.iter().any(|x| x == "ALL"), "capabilities сняты не все"),
-        (!s.cap_add.is_empty(), "добавлены capabilities"),
+        (!s.read_only, "writable root"),
+        (!s.no_new_privileges, "privilege escalation"),
+        (!s.tmp_noexec, "running from /tmp"),
+        (!s.cap_drop.iter().any(|x| x == "ALL"), "not all capabilities dropped"),
+        (!s.cap_add.is_empty(), "extra capabilities"),
     ]
     .into_iter()
     .filter_map(|(on, name)| on.then_some(name))
@@ -392,13 +387,13 @@ mod tests {
     fn menu_lines() {
         let mut c = Config::default();
         c.routing.direct = ["a.com", "b.com", "c.com", "d.com"].map(Into::into).into();
-        assert_eq!(brief(Section::Routing, &c), "по умолчанию proxy, direct: 4 правила");
-        assert_eq!(brief(Section::Security, &c), "все ограничения включены");
+        assert_eq!(brief(Section::Routing, &c), "default proxy, direct: 4 rules");
+        assert_eq!(brief(Section::Security, &c), "all restrictions are on");
         c.security.read_only = false;
         c.security.cap_add = vec!["NET_RAW".into()];
-        assert_eq!(brief(Section::Security, &c), "ослаблено: запись в корень, добавлены capabilities");
+        assert_eq!(brief(Section::Security, &c), "weakened: writable root, extra capabilities");
         c.environment.npm = vec!["prettier".into()];
-        assert_eq!(brief(Section::Tools, &c), "git, node + 1 пакет");
+        assert_eq!(brief(Section::Tools, &c), "git, node + 1 package");
         for s in Section::ALL {
             assert!(!brief(s, &c).contains('\n') && !brief(s, &c).is_empty());
         }
@@ -422,18 +417,18 @@ mod tests {
         assert_eq!(
             text,
             [
-                "Папки|добавлено ~/w -> /w (чтение и запись)",
-                "Инструменты|модули: git -> rust",
-                "Маршруты|по умолчанию: proxy -> direct",
-                "Маршруты|proxy: добавлено *.openai.com",
-                "Образ|переменные: нет -> KEY",
+                "Folders|added ~/w -> /w (read and write)",
+                "Tools|modules: git -> rust",
+                "Routes|default: proxy -> direct",
+                "Routes|proxy: added *.openai.com",
+                "Image|variables: none -> KEY",
             ]
         );
 
         let before = new.clone();
         new.environment.env.insert("KEY".into(), "other".into());
         let same_names = changes(&before, &new);
-        assert_eq!(same_names, [(Section::Image, "переменные: изменено содержимое".to_owned())]);
+        assert_eq!(same_names, [(Section::Image, "variables: contents changed".to_owned())]);
     }
 
     #[test]
@@ -441,10 +436,10 @@ mod tests {
         let list = |v: &[&str]| Value::Many(v.iter().map(|s| s.to_string()).collect());
         let diff = |a: &[&str], b: &[&str]| difference(&list(a), &list(b));
         assert_eq!(diff(&["a", "b"], &["a", "b"]), None);
-        assert_eq!(diff(&["a", "b"], &["b", "a"]).as_deref(), Some("изменён порядок"));
+        assert_eq!(diff(&["a", "b"], &["b", "a"]).as_deref(), Some("order changed"));
         assert_eq!(diff(&["a", "b"], &["a", "c"]).as_deref(), Some("b -> c"));
-        assert_eq!(diff(&["a", "b"], &["b", "c"]).as_deref(), Some("добавлено c; убрано a"));
-        assert_eq!(diff(&["a"], &["b", "c"]).as_deref(), Some("добавлено b, c; убрано a"));
+        assert_eq!(diff(&["a", "b"], &["b", "c"]).as_deref(), Some("added c; removed a"));
+        assert_eq!(diff(&["a"], &["b", "c"]).as_deref(), Some("added b, c; removed a"));
     }
 
     #[test]
@@ -467,11 +462,11 @@ mod tests {
     #[test]
     fn overview_skips_empty_lists() {
         let rows = overview(&Config::default(), &[Section::Folders, Section::Tools]);
-        assert_eq!(rows, [("Папки".into(), "нет".into()), ("Инструменты".into(), "модули: git".into())]);
+        assert_eq!(rows, [("Folders".into(), "none".into()), ("Tools".into(), "modules: git".into())]);
         let mut c = Config::default();
         c.routing.direct = vec!["a.com".into()];
         let rows = overview(&c, &[Section::Routing, Section::Limits]);
         assert_eq!(rows[1], (String::new(), "direct: a.com".into()));
-        assert_eq!(rows[2], ("Лимиты".into(), "память: 4g, CPU: 2, /tmp: 512m".into()));
+        assert_eq!(rows[2], ("Limits".into(), "memory: 4g, CPU: 2, /tmp: 512m".into()));
     }
 }

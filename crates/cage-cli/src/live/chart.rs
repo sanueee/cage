@@ -39,7 +39,7 @@ impl TimeAxis {
         let now = self.columns - 1;
         put(now, end);
         for minute in 1..=now / per_minute {
-            put(now - minute * per_minute, &format!("-{minute} мин"));
+            put(now - minute * per_minute, &format!("-{minute} min"));
         }
     }
 }
@@ -52,7 +52,7 @@ pub fn columns(buf: &mut Buffer, area: Rect, values: &[u64], unit: fn(u64) -> St
         return;
     }
     if peak == 0 {
-        buf.set_string(area.x + SCALE, area.bottom() - 1, "за это время ничего", dim);
+        buf.set_string(area.x + SCALE, area.bottom() - 1, "nothing in this period", dim);
         return;
     }
     buf.set_string(area.x, area.y, text::right(&unit(peak), usize::from(SCALE) - 1), dim);
@@ -92,8 +92,8 @@ mod tests {
         let axis = TimeAxis::for_width(SCALE + 40);
         let area = Rect::new(0, 0, SCALE + 40, 1);
         let mut buf = Buffer::empty(area);
-        axis.draw(&mut buf, area, "сейчас");
+        axis.draw(&mut buf, area, "now");
         let text: String = (SCALE..area.width).map(|x| buf[(x, 0)].symbol()).collect();
-        assert_eq!(text, format!("{:>10}{:>15}{:>15}", "-2 мин", "-1 мин", "сейчас"));
+        assert_eq!(text, format!("{:>10}{:>15}{:>15}", "-2 min", "-1 min", "now"));
     }
 }

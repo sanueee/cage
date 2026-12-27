@@ -80,11 +80,11 @@ fn check_container(cfg: &Config, r: &mut Report) {
     if !is_user_name(&cfg.container.user) || cfg.container.user == "root" {
         r.error(
             "container.user",
-            "нужно обычное имя пользователя Linux (строчные латинские буквы, цифры, _ и -), не root",
+            "must be an ordinary Linux user name (lowercase Latin letters, digits, _ and -), not root",
         );
     }
     if !is_dns_label(&cfg.container.hostname) {
-        r.error("container.hostname", "допустимы латинские буквы, цифры и дефис, до 63 символов");
+        r.error("container.hostname", "only Latin letters, digits and hyphens are allowed, up to 63 characters");
     }
     if !cfg.container.workdir.is_empty()
         && let Err(why) = check_container_path(&cfg.container.workdir)
@@ -92,41 +92,41 @@ fn check_container(cfg: &Config, r: &mut Report) {
         r.error("container.workdir", why);
     }
     if !is_command_name(&cfg.container.shell) && check_container_path(&cfg.container.shell).is_err() {
-        r.error("container.shell", "нужно имя команды или абсолютный путь");
+        r.error("container.shell", "must be a command name or an absolute path");
     }
     if !cfg.volumes.home.is_empty() && !is_volume_name(&cfg.volumes.home) {
-        r.error("volumes.home", "допустимы латинские буквы, цифры и символы _ . -, первой идёт буква или цифра");
+        r.error("volumes.home", "only Latin letters, digits and _ . - are allowed, starting with a letter or a digit");
     }
 }
 
 fn check_environment(cfg: &Config, r: &mut Report) {
     let e = &cfg.environment;
     if !is_image_ref(&e.base) {
-        r.error("environment.base", "некорректное имя образа Docker");
+        r.error("environment.base", "invalid Docker image name");
     } else if !["debian", "ubuntu"].iter().any(|d| e.base.contains(d)) {
-        r.warn("environment.base", "пакеты ставятся через apt, образ должен быть основан на Debian или Ubuntu");
+        r.warn("environment.base", "packages are installed with apt, the image must be based on Debian or Ubuntu");
     }
     if e.base.contains("ubuntu") && e.modules.contains(&Module::Chromium) {
         r.warn(
             "environment.modules",
-            "в Ubuntu chromium ставится только через snap и в контейнере не работает, возьми debian",
+            "on Ubuntu chromium is available only through snap and does not work in a container, use debian",
         );
     }
     for (key, v) in [("node", &e.versions.node), ("go", &e.versions.go), ("rust", &e.versions.rust)] {
         if !is_version(v) {
-            r.error(format!("environment.versions.{key}"), "нужна версия вида 24, 1.25 или 1.25.3");
+            r.error(format!("environment.versions.{key}"), "must be a version such as 24, 1.25 or 1.25.3");
         }
     }
     for (i, p) in e.apt.iter().enumerate() {
         if !is_apt_package(p) {
-            r.error(format!("environment.apt[{i}]"), "некорректное имя пакета apt");
+            r.error(format!("environment.apt[{i}]"), "invalid apt package name");
         }
     }
     for (i, p) in e.pip.iter().enumerate() {
         if !is_pip_requirement(p) {
             r.error(
                 format!("environment.pip[{i}]"),
-                "нужно имя пакета с необязательной версией, например requests==2.32.3",
+                "must be a package name with an optional version, for example requests==2.32.3",
             );
         }
     }
@@ -134,20 +134,20 @@ fn check_environment(cfg: &Config, r: &mut Report) {
         if !is_npm_package(p) {
             r.error(
                 format!("environment.npm[{i}]"),
-                "нужно имя пакета с необязательной версией, например @scope/name@1.2.3",
+                "must be a package name with an optional version, for example @scope/name@1.2.3",
             );
         }
     }
     for (name, value) in &e.env {
         let key = format!("environment.env.{name}");
         if !is_env_name(name) {
-            r.error(key, "некорректное имя переменной окружения");
+            r.error(key, "invalid environment variable name");
         } else if value.contains(['\0', '\n', '\r']) {
-            r.error(key, "значение должно быть в одну строку");
+            r.error(key, "the value must be a single line");
         } else if is_managed_env(name) {
-            r.error(key, "этой переменной управляет cage");
+            r.error(key, "this variable is managed by cage");
         } else if ["TOKEN", "SECRET", "PASSWORD", "API_KEY"].iter().any(|s| name.to_ascii_uppercase().contains(s)) {
-            r.warn(key, "похоже на секрет: значение будет видно всем программам в контейнере");
+            r.warn(key, "looks like a secret: every program in the container will see the value");
         }
     }
 }
@@ -160,11 +160,14 @@ fn check_mount_targets(cfg: &Config, r: &mut Report) {
             Err(why) => r.error(key, why),
             Ok(path) => {
                 if is_reserved_target(path) {
-                    r.error(key, "системная папка контейнера, выбери путь в домашней папке или, например, /work");
+                    r.error(
+                        key,
+                        "a system folder of the container, choose a path in the home folder or, for example, /work",
+                    );
                 } else if path == cfg.container.home() {
-                    r.error(key, "это домашняя папка, она хранится в отдельном томе; смонтируй папку внутрь неё");
+                    r.error(key, "this is the home folder, it is kept in a separate volume; mount a folder inside it");
                 } else if !seen.insert(path.to_owned()) {
-                    r.error(key, "этот путь уже занят другой папкой");
+                    r.error(key, "this path is already taken by another folder");
                 }
             }
         }
@@ -186,7 +189,7 @@ fn check_network(cfg: &Config, r: &mut Report) {
         match Router::new(&cfg.routing) {
             Err(e) => r.error("routing", e.to_string()),
             Ok(router) if router.uses_proxy() && cfg.proxy.source.is_none() => {
-                r.error("proxy.source", "часть трафика идёт через прокси, но источник списка прокси не задан");
+                r.error("proxy.source", "some traffic goes through a proxy, but no source of the proxy list is set");
             }
             Ok(_) => {}
         }
@@ -199,26 +202,26 @@ fn check_network(cfg: &Config, r: &mut Report) {
                 && u.password().is_none()
         });
         if !ok {
-            r.error(key, "нужен адрес http:// или https:// без логина и пароля");
+            r.error(key, "must be an http:// or https:// address without a username and password");
         }
     }
     if !(1..=300).contains(&n.connect_timeout_secs) {
-        r.error("network.connect_timeout_secs", "допустимо от 1 до 300 секунд");
+        r.error("network.connect_timeout_secs", "must be from 1 to 300 seconds");
     }
     if n.proxy_port != 0 && n.proxy_port == n.clipboard_port {
-        r.error("network.clipboard_port", "порт совпадает с network.proxy_port");
+        r.error("network.clipboard_port", "the port is the same as network.proxy_port");
     }
     if !n.bind.is_loopback() {
         r.warn(
             "network.bind",
-            "мост будет доступен не только с этого компьютера (доступ всё равно требует токен сессии)",
+            "the bridge will be reachable from other computers too (access still requires the session token)",
         );
     }
     if n.isolation == Isolation::Soft {
-        r.warn("network.isolation", "soft: программы, игнорирующие HTTP_PROXY, выходят в сеть мимо моста");
+        r.warn("network.isolation", "soft: programs that ignore HTTP_PROXY reach the network past the bridge");
     }
     if cfg.reputation.provider == Provider::IpQualityScore && cfg.reputation.api_key.is_none() {
-        r.error("reputation.api_key", "для ipqualityscore нужен ключ");
+        r.error("reputation.api_key", "ipqualityscore needs a key");
     }
 }
 
@@ -226,37 +229,43 @@ fn check_limits(cfg: &Config, r: &mut Report) {
     let res = &cfg.resources;
     for (key, v) in [("memory", &res.memory), ("shm_size", &res.shm_size), ("tmp_size", &res.tmp_size)] {
         if parse_size(v).is_none_or(|b| b < 1 << 20) {
-            r.error(format!("resources.{key}"), "нужен размер не меньше 1m, например 512m или 4g");
+            r.error(format!("resources.{key}"), "must be a size of at least 1m, for example 512m or 4g");
         }
     }
     if !(res.cpus.is_finite() && res.cpus >= 0.1) {
-        r.error("resources.cpus", "нужно число не меньше 0.1");
+        r.error("resources.cpus", "must be a number of at least 0.1");
     }
     if res.pids_limit < 32 {
-        r.error("resources.pids_limit", "нужно не меньше 32, иначе не запустится даже оболочка с парой программ");
+        r.error(
+            "resources.pids_limit",
+            "must be at least 32, otherwise not even a shell with a couple of programs starts",
+        );
     }
     if !(1..=256).contains(&cfg.clipboard.max_mb) {
-        r.error("clipboard.max_mb", "допустимо от 1 до 256");
+        r.error("clipboard.max_mb", "must be from 1 to 256");
     }
     let s = &cfg.security;
     for (key, caps) in [("cap_drop", &s.cap_drop), ("cap_add", &s.cap_add)] {
         for (i, c) in caps.iter().enumerate() {
             if c.is_empty() || !c.bytes().all(|b| b.is_ascii_uppercase() || b == b'_') {
-                r.error(format!("security.{key}[{i}]"), "нужно имя capability, например NET_BIND_SERVICE, или ALL");
+                r.error(
+                    format!("security.{key}[{i}]"),
+                    "must be a capability name, for example NET_BIND_SERVICE, or ALL",
+                );
             }
         }
     }
     if !s.read_only {
-        r.warn("security.read_only", "корневая файловая система доступна для записи");
+        r.warn("security.read_only", "the root file system is writable");
     }
     if !s.no_new_privileges {
-        r.warn("security.no_new_privileges", "программы смогут повышать привилегии через setuid");
+        r.warn("security.no_new_privileges", "programs will be able to raise their privileges through setuid");
     }
     if !s.cap_drop.iter().any(|c| c == "ALL") {
-        r.warn("security.cap_drop", "сняты не все capabilities");
+        r.warn("security.cap_drop", "not all capabilities are dropped");
     }
     if s.cap_add.iter().any(|c| matches!(c.as_str(), "ALL" | "SYS_ADMIN" | "SYS_PTRACE" | "SYS_MODULE" | "NET_ADMIN")) {
-        r.warn("security.cap_add", "эта capability позволяет обойти изоляцию");
+        r.warn("security.cap_add", "this capability makes it possible to bypass the isolation");
     }
 }
 
@@ -268,15 +277,15 @@ fn check_agents(cfg: &Config, r: &mut Report) {
             let Some(name) = name else { continue };
             let key = format!("agents[{i}].{field}");
             if !is_command_name(name) {
-                r.error(key, "нужно имя команды без пути и пробелов");
+                r.error(key, "must be a command name without a path or spaces");
             } else if TAKEN.contains(&name.as_str()) || *name == cfg.container.shell {
-                r.error(key, "это имя используется самим cage");
+                r.error(key, "this name is used by cage itself");
             } else if !names.insert(name.clone()) {
-                r.error(key, "имя уже занято другой записью");
+                r.error(key, "the name is already taken by another entry");
             }
         }
         if a.mode == AgentMode::Block && a.alias.is_none() {
-            r.warn(format!("agents[{i}].alias"), "без alias команду можно запустить только через run-agent");
+            r.warn(format!("agents[{i}].alias"), "without an alias the command can be started only through run-agent");
         }
     }
 }
@@ -285,11 +294,11 @@ fn check_agents(cfg: &Config, r: &mut Report) {
 /// the OS credential stores.
 fn check_mount_sources(cfg: &Config, paths: &Paths, r: &mut Report) {
     let mut secrets: Vec<(PathBuf, &str)> = vec![
-        (paths.config_dir.clone(), "внутри лежат настройки cage"),
-        (paths.state_dir.clone(), "внутри лежат служебные файлы cage"),
+        (paths.config_dir.clone(), "it contains the cage settings"),
+        (paths.state_dir.clone(), "it contains internal files of cage"),
     ];
     for (r, why) in
-        [(&cfg.proxy.source, "внутри лежит список прокси"), (&cfg.reputation.api_key, "внутри лежит API-ключ")]
+        [(&cfg.proxy.source, "it contains the proxy list"), (&cfg.reputation.api_key, "it contains the API key")]
     {
         if let SecretRef::File(_) = r {
             secrets.extend(r.file_path().map(|p| (p, why)));
@@ -297,7 +306,7 @@ fn check_mount_sources(cfg: &Config, paths: &Paths, r: &mut Report) {
     }
     let home = home_dir().unwrap_or_default();
     for store in ["Library/Keychains", "AppData/Roaming/Microsoft/Credentials", "AppData/Local/Microsoft/Credentials"] {
-        secrets.push((home.join(store), "внутри лежит системное хранилище паролей"));
+        secrets.push((home.join(store), "it contains the system password store"));
     }
     let secrets: Vec<_> = secrets.into_iter().map(|(p, why)| (canonical(&p), why)).collect();
 
@@ -305,28 +314,28 @@ fn check_mount_sources(cfg: &Config, paths: &Paths, r: &mut Report) {
         let key = format!("mounts[{i}].host");
         let raw = expand_home(Path::new(m.host.trim()));
         if !raw.is_absolute() {
-            r.error(key, "нужен абсолютный путь или путь от ~");
+            r.error(key, "must be an absolute path or a path starting with ~");
             continue;
         }
         let real = match dunce::canonicalize(&raw) {
             Ok(p) => p,
             Err(_) => {
-                r.error(key, format!("папка не найдена: {}", raw.display()));
+                r.error(key, format!("folder not found: {}", raw.display()));
                 continue;
             }
         };
         if real.parent().is_none() {
-            r.error(key, "нельзя отдать контейнеру корень диска");
+            r.error(key, "the root of a disk cannot be given to the container");
         } else if real.file_name().is_some_and(|n| n.to_string_lossy().ends_with("docker.sock")) {
-            r.error(key, "сокет Docker даёт контейнеру полный контроль над хостом");
+            r.error(key, "the Docker socket gives the container full control over the host");
         } else if let Some((_, why)) = secrets.iter().find(|(s, _)| s.starts_with(&real) || real.starts_with(s)) {
-            r.error(key, format!("эту папку нельзя монтировать: {why}"));
+            r.error(key, format!("this folder cannot be mounted: {why}"));
         } else if let Some(dir) =
             [".ssh", ".gnupg", ".aws", ".azure", ".kube", ".docker", ".config/gcloud", ".config/gh"]
                 .iter()
                 .find(|d| real.starts_with(home.join(d)))
         {
-            r.warn(key, format!("контейнер увидит ключи из ~/{dir}"));
+            r.warn(key, format!("the container will see the keys from ~/{dir}"));
         }
     }
 }
@@ -369,14 +378,14 @@ fn is_reserved_target(path: &str) -> bool {
 /// Docker or the shell. Returns the path without a trailing slash.
 pub fn check_container_path(path: &str) -> Result<&str, &'static str> {
     if !path.starts_with('/') {
-        return Err("нужен абсолютный путь внутри контейнера, например /home/dev/work");
+        return Err("must be an absolute path inside the container, for example /home/dev/work");
     }
     let trimmed = if path == "/" { path } else { path.strip_suffix('/').unwrap_or(path) };
     if trimmed != "/" && trimmed[1..].split('/').any(|p| p.is_empty() || p == "." || p == "..") {
-        return Err("путь не должен содержать //, . и ..");
+        return Err("the path must not contain //, . or ..");
     }
     if trimmed.chars().any(|c| c.is_control() || matches!(c, ':' | '"' | '\'' | '\\' | '$' | '`')) {
-        return Err("путь содержит недопустимые символы");
+        return Err("the path contains characters that are not allowed");
     }
     Ok(trimmed)
 }

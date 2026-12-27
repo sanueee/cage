@@ -78,7 +78,7 @@ pub struct RouteTemplate {
 
 pub const ROUTES: [RouteTemplate; 3] = [
     RouteTemplate {
-        name: "AI-провайдеры",
+        name: "AI providers",
         about: "Anthropic, OpenAI, Google",
         fine_direct: false,
         rules: &[
@@ -97,7 +97,7 @@ pub const ROUTES: [RouteTemplate; 3] = [
         ],
     },
     RouteTemplate {
-        name: "реестры пакетов",
+        name: "package registries",
         about: "npm, PyPI, crates.io, Go, Debian",
         fine_direct: true,
         rules: &[
@@ -113,7 +113,7 @@ pub const ROUTES: [RouteTemplate; 3] = [
         ],
     },
     RouteTemplate {
-        name: "Git-хостинги",
+        name: "Git hosts",
         about: "GitHub, GitLab, Bitbucket, Codeberg",
         fine_direct: true,
         rules: &[
