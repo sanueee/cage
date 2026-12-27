@@ -6,7 +6,10 @@ use anstyle::Style;
 use clap::CommandFactory;
 use unicode_width::UnicodeWidthStr;
 
-use super::profile::{Row, rows};
+use super::{
+    profile::{Row, rows},
+    theme,
+};
 use crate::{
     App, Cli, ui,
     wizard::{
@@ -17,6 +20,10 @@ use crate::{
 };
 
 pub fn run(app: &App) -> anyhow::Result<ExitCode> {
+    match theme::ask_once(&app.paths) {
+        Err(e) if e.is::<prompt::Interrupted>() => return Ok(ExitCode::from(130)),
+        other => other?,
+    }
     let folder = tidy_host(&app.paths.profiles_dir().display().to_string());
     for line in screen(&rows(&app.paths)?, &folder, &Cli::command(), prompt::width()) {
         // A closed pipe (`cage | head -1`) is not an error.

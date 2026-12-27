@@ -77,6 +77,7 @@ To check the installation, run `cage doctor`.
 ## First run
 
 ```sh
+cage          # choose the colours, see what to do next
 cage init     # answer the questions of the wizard
 cage start    # pick a proxy, confirm, work
 ```
@@ -136,7 +137,7 @@ This is `cage logs --live` in a second terminal (the data is made up). From top 
 
 ### Colours
 
-The text, the questions of the wizard and the dashboard share one theme of four colours with fixed meanings: accent (headings, keys, the `[PROXY]` route), good, caution (warnings, the `[DIRECT]` route) and failure. There are four themes with the colours of [Tokyo Night](https://github.com/folke/tokyonight.nvim), [Catppuccin](https://github.com/catppuccin/palette), [Gruvbox](https://github.com/morhetz/gruvbox) and [Rosé Pine](https://github.com/rose-pine/neovim). `cage theme` shows them all in your terminal.
+The text, the questions of the wizard and the dashboard share one theme of four colours with fixed meanings: accent (headings, keys, the `[PROXY]` route), good, caution (warnings, the `[DIRECT]` route) and failure. There are four themes with the colours of [Tokyo Night](https://github.com/folke/tokyonight.nvim), [Catppuccin](https://github.com/catppuccin/palette), [Gruvbox](https://github.com/morhetz/gruvbox) and [Rosé Pine](https://github.com/rose-pine/neovim). The first launch of `cage` asks which one you like, `cage theme` shows them all again.
 
 `cage` asks the terminal whether its background is light and then takes darker shades. If the colours still do not suit your terminal, `cage theme terminal` uses the ones set in it, and the variable `NO_COLOR=1` turns colours off.
 

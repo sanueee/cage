@@ -11,7 +11,11 @@
 //! Their light variants are made for highlighting code and are too pale for
 //! messages (down to 2.1:1), so here they are darker shades of the same hues.
 
-use std::{io::IsTerminal, sync::OnceLock, time::Duration};
+use std::{
+    io::IsTerminal,
+    sync::{OnceLock, RwLock},
+    time::Duration,
+};
 
 use anstyle::{Ansi256Color, AnsiColor, Color, RgbColor};
 use terminal_colorsaurus::{QueryOptions, ThemeMode, theme_mode};
@@ -84,24 +88,30 @@ const PLAIN: Colors = Colors {
     bad: Color::Ansi(AnsiColor::Red),
 };
 
-static ACTIVE: OnceLock<Colors> = OnceLock::new();
+static ACTIVE: RwLock<Colors> = RwLock::new(PLAIN);
 
 pub fn colors() -> Colors {
-    ACTIVE.get().copied().unwrap_or(PLAIN)
+    ACTIVE.read().map_or(PLAIN, |colors| *colors)
+}
+
+pub fn switch_to(theme: &Theme) {
+    if let Ok(mut active) = ACTIVE.write() {
+        *active = Screen::detect(theme.shades.is_some()).colors(theme);
+    }
 }
 
 pub fn find(name: &str) -> Option<&'static Theme> {
     THEMES.iter().find(|t| t.name == name)
 }
 
-/// Call once, before anything is printed or asked: finding out the background
-/// is a dialogue with the terminal. An unknown name is not worth refusing to
+/// Comes before anything is printed or asked: finding out the background is a
+/// dialogue with the terminal. An unknown name is not worth refusing to
 /// work, so it comes back as the text of a warning.
 pub fn activate(saved: Option<&str>) -> Option<String> {
     let name = saved.unwrap_or(DEFAULT);
     let theme = find(name);
     if let Some(theme) = theme.or_else(|| find(DEFAULT)) {
-        let _ = ACTIVE.set(Screen::detect(theme.shades.is_some()).colors(theme));
+        switch_to(theme);
     }
     theme.is_none().then(|| format!("settings.toml: there is no theme `{name}`, to see them all: cage theme"))
 }
@@ -127,8 +137,13 @@ impl Screen {
         Self { depth, light: asks && has_light_background() }
     }
 
+    /// Whether the themes look different here at all.
+    pub fn shows_themes(self) -> bool {
+        self.depth != Depth::Sixteen
+    }
+
     pub fn colors(self, theme: &Theme) -> Colors {
-        let (Some([dark, light]), true) = (theme.shades, self.depth != Depth::Sixteen) else { return PLAIN };
+        let (Some([dark, light]), true) = (theme.shades, self.shows_themes()) else { return PLAIN };
         let [accent, good, caution, bad] = if self.light { light } else { dark }.map(|(rgb, index)| match self.depth {
             Depth::True => {
                 let [_, r, g, b] = rgb.to_be_bytes();
@@ -196,6 +211,8 @@ mod tests {
             assert_eq!(Screen { depth: Depth::Sixteen, light: true }.colors(theme), PLAIN);
         }
         assert_eq!(Screen { depth: Depth::True, light: true }.colors(find("terminal").unwrap()), PLAIN);
+        assert!(!Screen { depth: Depth::Sixteen, light: false }.shows_themes(), "nothing to choose from");
+        assert!(Screen { depth: Depth::Fixed, light: false }.shows_themes());
     }
 
     /// The contrast of WCAG 2.

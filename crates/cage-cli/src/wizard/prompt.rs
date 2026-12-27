@@ -112,7 +112,10 @@ fn layout<T>(options: Vec<(T, String, String)>, prefix: usize) -> Vec<Choice<T>>
         .into_iter()
         .map(|(value, name, about)| {
             let line = if about.is_empty() { name.clone() } else { pad(&name, column) + &about };
-            Choice { value, name, line: fit(&line, room) }
+            // Colour codes take no room, but a cut in the middle of one would.
+            let plain = anstream::adapter::strip_str(&line).to_string();
+            let line = if plain.width() <= room { line } else { fit(&plain, room) };
+            Choice { value, name, line }
         })
         .collect()
 }

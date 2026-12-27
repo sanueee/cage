@@ -79,6 +79,7 @@ cargo install --locked --git https://github.com/sanueee/cage cage-cli
 ## Первый запуск
 
 ```sh
+cage          # выбрать цвета, посмотреть, что делать дальше
 cage init     # ответить на вопросы мастера
 cage start    # выбрать прокси, подтвердить, работать
 ```
@@ -138,7 +139,7 @@ cage start    # выбрать прокси, подтвердить, работ�
 
 ### Цвета
 
-У текста, вопросов мастера и дашборда одна тема: четыре цвета с постоянным смыслом. Это акцент (заголовки, клавиши, маршрут `[PROXY]`), норма, внимание (предупреждения, маршрут `[DIRECT]`) и ошибка. Тем четыре, цвета взяты из [Tokyo Night](https://github.com/folke/tokyonight.nvim), [Catppuccin](https://github.com/catppuccin/palette), [Gruvbox](https://github.com/morhetz/gruvbox) и [Rosé Pine](https://github.com/rose-pine/neovim). `cage theme` показывает их все прямо в терминале.
+У текста, вопросов мастера и дашборда одна тема: четыре цвета с постоянным смыслом. Это акцент (заголовки, клавиши, маршрут `[PROXY]`), норма, внимание (предупреждения, маршрут `[DIRECT]`) и ошибка. Тем четыре, цвета взяты из [Tokyo Night](https://github.com/folke/tokyonight.nvim), [Catppuccin](https://github.com/catppuccin/palette), [Gruvbox](https://github.com/morhetz/gruvbox) и [Rosé Pine](https://github.com/rose-pine/neovim). При первом запуске `cage` спросит, какая нравится, а `cage theme` покажет их все снова.
 
 `cage` спрашивает у терминала, светлый ли у него фон, и на светлом берёт более тёмные оттенки. Если цвета всё равно не подходят, `cage theme terminal` включает цвета самого терминала, а переменная `NO_COLOR=1` отключает их совсем.
 
