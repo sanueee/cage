@@ -12,7 +12,7 @@ use crate::{
     },
 };
 
-const RULES: [&str; 3] = ["правило", "правила", "правил"];
+const RULES: [&str; 2] = ["rule", "rules"];
 
 #[derive(Clone, Copy)]
 enum Item {
@@ -33,20 +33,20 @@ pub fn first_run(cfg: &mut Config) -> anyhow::Result<bool> {
 
 pub fn edit(cfg: &mut Config) -> anyhow::Result<bool> {
     if cfg.proxy.source.is_none() {
-        prompt::say("Прокси не задан, поэтому весь трафик идёт напрямую и выбирать не из чего.");
+        prompt::say("No proxy is set, so all traffic goes directly and there is nothing to choose from.");
         return Ok(true);
     }
     let routing = &mut cfg.routing;
     while let Some(item) = {
         let count = |rules: &[String]| plural(rules.len(), RULES);
         let options = vec![
-            (Item::Default, "По умолчанию".into(), route_name(routing.default).into()),
-            (Item::Rules(Route::Proxy), "Всегда через прокси".into(), count(&routing.proxy)),
-            (Item::Rules(Route::Direct), "Всегда напрямую".into(), count(&routing.direct)),
-            (Item::Templates, "Добавить готовый набор".into(), "популярные сервисы одним списком".into()),
-            (Item::Done, "Готово".into(), String::new()),
+            (Item::Default, "Default".into(), route_name(routing.default).into()),
+            (Item::Rules(Route::Proxy), "Always through the proxy".into(), count(&routing.proxy)),
+            (Item::Rules(Route::Direct), "Always directly".into(), count(&routing.direct)),
+            (Item::Templates, "Add a ready-made set".into(), "popular services as one list".into()),
+            (Item::Done, "Done".into(), String::new()),
         ];
-        prompt::choose("Маршруты:", options, 4)?
+        prompt::choose("Routes:", options, 4)?
     } {
         match item {
             Item::Default => drop(ask_default(routing)?),
@@ -54,7 +54,7 @@ pub fn edit(cfg: &mut Config) -> anyhow::Result<bool> {
             Item::Templates => drop(ask_templates(routing)?),
             Item::Done => {
                 if Router::new(routing).is_ok_and(|r| !r.uses_proxy()) {
-                    ui::note("прокси пока не используется: список «Всегда через прокси» пуст");
+                    ui::note("the proxy is not used yet: the list \"Always through the proxy\" is empty");
                 }
                 return Ok(true);
             }
@@ -65,11 +65,11 @@ pub fn edit(cfg: &mut Config) -> anyhow::Result<bool> {
 
 fn ask_default(routing: &mut Routing) -> anyhow::Result<bool> {
     let options = vec![
-        (Route::Proxy, "proxy".into(), "всё через прокси, кроме твоего списка".into()),
-        (Route::Direct, "direct".into(), "всё с твоего IP, через прокси только твой список".into()),
+        (Route::Proxy, "proxy".into(), "everything through the proxy except your list".into()),
+        (Route::Direct, "direct".into(), "everything from your IP, only your list through the proxy".into()),
     ];
     let start = usize::from(routing.default == Route::Direct);
-    let Some(route) = prompt::choose("Маршрут по умолчанию:", options, start)? else {
+    let Some(route) = prompt::choose("Default route:", options, start)? else {
         return Ok(false);
     };
     routing.default = route;
@@ -80,27 +80,29 @@ fn ask_templates(routing: &mut Routing) -> anyhow::Result<bool> {
     let (route, templates) = templates_for(routing.default);
     let question = match route {
         Route::Direct => {
-            prompt::say("Напрямую быстрее, но эти сервисы увидят твой настоящий IP. Можно ничего не отмечать.");
-            "Пустить напрямую:"
+            prompt::say(
+                "The direct route is faster, but these services will see your real IP. You can leave all of them unchecked.",
+            );
+            "Send directly:"
         }
         Route::Proxy => {
-            prompt::say("Отметь, для чего нужен прокси. Свои адреса можно добавить в следующем меню.");
-            "Пустить через прокси:"
+            prompt::say("Check what needs the proxy. You can add your own addresses in the next menu.");
+            "Send through the proxy:"
         }
     };
     let options = templates.iter().map(|t| (t.name.into(), t.about.into())).collect();
     let Some(picked) = prompt::choose_many(question, options, &[])? else { return Ok(false) };
     let added: usize = picked.into_iter().map(|i| apply_template(routing, templates[i], route)).sum();
     if added > 0 {
-        ui::ok(format!("добавлено: {}. Список можно поправить", plural(added, RULES)));
+        ui::ok(format!("added: {}. The list can be edited", plural(added, RULES)));
     }
     Ok(true)
 }
 
 fn edit_rules(routing: &mut Routing, route: Route) -> anyhow::Result<()> {
     let (question, mut rules) = match route {
-        Route::Proxy => ("Всегда через прокси:", routing.proxy.clone()),
-        Route::Direct => ("Всегда напрямую:", routing.direct.clone()),
+        Route::Proxy => ("Always through the proxy:", routing.proxy.clone()),
+        Route::Direct => ("Always directly:", routing.direct.clone()),
     };
     let with = |rules: &[String]| {
         let mut draft = routing.clone();
@@ -110,7 +112,7 @@ fn edit_rules(routing: &mut Routing, route: Route) -> anyhow::Result<()> {
         }
         draft
     };
-    let help = "example.com это только он сам, *.example.com это все поддомены без него";
+    let help = "example.com is only that domain, *.example.com is all its subdomains without it";
     let check = |rules: &[String]| Router::new(&with(rules)).map(drop).map_err(|e| e.to_string());
     prompt::edit_list(question, &mut rules, Entry::Words, help, check)?;
     *routing = with(&rules);

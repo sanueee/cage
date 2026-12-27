@@ -26,7 +26,7 @@ fn model(running: bool) -> Model {
     m.apply(&event(3, 3, Kind::Start, "slow.example.net:443"));
     for id in 4..6 {
         let mut e = event(30, id, Kind::Fail, "router.local:80");
-        (e.route, e.reason) = (Some(Route::Direct), Some("адрес локальной сети: 192.168.1.1".into()));
+        (e.route, e.reason) = (Some(Route::Direct), Some("local network address: 192.168.1.1".into()));
         m.apply(&e);
     }
     m
@@ -54,15 +54,15 @@ fn key_facts_are_visible_at_every_supported_size() {
     for (w, h) in [(60, 18), (80, 24), (100, 30), (160, 45)] {
         let mut ui = Ui::new(false);
         let first = draw_at(w, h, &mut ui, &m);
-        assert_shows(&first, &["work", "сессия идёт 2 мин 05 с", "3.0 МБ", "1.0 КБ", "Объём закрытых соединений"]);
-        assert_shows(&first, &["api.example.com:443", "1 мин 40 с", "ждёт 3 с", "█", "сейчас", "q выход", "? помощь"]);
+        assert_shows(&first, &["work", "running 2 min 05 s", "3.0 MB", "1.0 KB", "Volume of closed connections"]);
+        assert_shows(&first, &["api.example.com:443", "1 min 40 s", "waiting 3 s", "█", "now", "q quit", "? help"]);
         ui.panel = Panel::Hosts;
         assert_shows(&draw_at(w, h, &mut ui, &m), &["files.example.org", "100%"]);
         ui.panel = Panel::Failures;
         let failures = draw_at(w, h, &mut ui, &m);
         assert_shows(
             &failures,
-            &["Отказы 2", "[DIRECT]", "router.local:80", "×2", "адрес локальной сети: 192.168.1.1"],
+            &["Failures 2", "[DIRECT]", "router.local:80", "×2", "local network address: 192.168.1.1"],
         );
     }
 }
@@ -71,18 +71,18 @@ fn key_facts_are_visible_at_every_supported_size() {
 fn wide_screens_show_all_lists_at_once() {
     for (w, h) in [(100, 30), (160, 45)] {
         let all = draw_at(w, h, &mut Ui::new(false), &model(true));
-        assert_shows(&all, &["Открытые соединения 2", "Трафик по адресам", "Отказы 2", "Новые соединения"]);
+        assert_shows(&all, &["Open connections 2", "Traffic by host", "Failures 2", "New connections"]);
         let failed = draw_at(w, h, &mut Ui::new(true), &model(true));
-        assert!(failed.contains("router.local:80") && !failed.contains("Трафик по адресам"), "{failed}");
+        assert!(failed.contains("router.local:80") && !failed.contains("Traffic by host"), "{failed}");
     }
 }
 
 #[test]
 fn a_finished_session_has_nothing_open() {
     let screen = draw_at(100, 30, &mut Ui::new(false), &model(false));
-    assert_shows(&screen, &["сессия не запущена", "Открытые соединения 0", "запись от 12.01", "3.0 МБ"]);
-    assert!(!screen.contains("сейчас"), "{screen}");
-    assert_shows(&draw_at(60, 18, &mut Ui::new(false), &Model::default()), &["начни её: cage start"]);
+    assert_shows(&screen, &["session not running", "Open connections 0", "as of Jan 12", "3.0 MB"]);
+    assert!(!screen.contains("now"), "{screen}");
+    assert_shows(&draw_at(60, 18, &mut Ui::new(false), &Model::default()), &["start it: cage start"]);
 }
 
 #[test]
@@ -94,7 +94,7 @@ fn scrolling_stops_at_the_last_row() {
     let mut ui = Ui::new(false);
     ui.scroll = 1000;
     let screen = draw_at(60, 18, &mut ui, &m);
-    assert_shows(&screen, &["host-139.com:443", "35-42 из 42"]);
+    assert_shows(&screen, &["host-139.com:443", "35-42 of 42"]);
     assert_eq!(ui.scroll, 34);
 }
 
@@ -103,11 +103,11 @@ fn modes_are_named_in_words() {
     let m = model(true);
     let mut ui = Ui::new(false);
     (ui.paused, ui.filter) = (true, "nothing-like-this".into());
-    assert_shows(&draw_at(100, 30, &mut ui, &m), &["ПАУЗА", "фильтр: ", "Под фильтр ничего не подходит"]);
+    assert_shows(&draw_at(100, 30, &mut ui, &m), &["PAUSED", "filter: ", "Nothing matches the filter"]);
     ui.typing = true;
-    assert_shows(&draw_at(60, 18, &mut ui, &m), &["Фильтр: nothing-like-this_", "Esc сбросить"]);
+    assert_shows(&draw_at(60, 18, &mut ui, &m), &["Filter: nothing-like-this_", "Esc clear"]);
     ui.help = true;
-    assert_shows(&draw_at(60, 18, &mut ui, &m), &["Помощь", "показать только отказы"]);
+    assert_shows(&draw_at(60, 18, &mut ui, &m), &["Help", "show only failures"]);
 }
 
 #[test]
@@ -123,5 +123,5 @@ fn no_size_breaks_the_layout() {
             }
         }
     }
-    assert_shows(&draw_at(50, 12, &mut Ui::new(false), &m), &["Окно 50x12", "60x18"]);
+    assert_shows(&draw_at(50, 12, &mut Ui::new(false), &m), &["Window 50x12", "60x18"]);
 }

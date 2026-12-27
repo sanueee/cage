@@ -36,7 +36,7 @@ pub fn cancelled(result: anyhow::Result<()>) -> anyhow::Result<ExitCode> {
     match result {
         Err(e) if !e.is::<prompt::Interrupted>() => Err(e),
         _ => {
-            ui::note("ничего не сохранено");
+            ui::note("nothing was saved");
             Ok(ExitCode::from(130))
         }
     }
@@ -46,17 +46,17 @@ pub fn cancelled(result: anyhow::Result<()>) -> anyhow::Result<ExitCode> {
 /// of the wizard itself.
 pub async fn offer_build(app: &App, why: &str) -> anyhow::Result<ExitCode> {
     prompt::say(why);
-    let build = prompt::confirm("Собрать образ сейчас?", true)
+    let build = prompt::confirm("Build the image now?", true)
         .or_else(|e| if e.is::<prompt::Interrupted>() { Ok(None) } else { Err(e) })?;
     if build == Some(true) {
         let result = commands::build::run(app, BuildArgs::default()).await;
         if result.is_err() {
-            ui::note(format!("профиль сохранён, сборку можно повторить: cage build --profile {}", app.profile));
+            ui::note(format!("the profile is saved, the build can be repeated: cage build --profile {}", app.profile));
         }
         return result;
     }
-    ui::note(format!("собрать образ: cage build --profile {}", app.profile));
-    ui::note(format!("начать работу: cage start --profile {}", app.profile));
+    ui::note(format!("build the image: cage build --profile {}", app.profile));
+    ui::note(format!("start working: cage start --profile {}", app.profile));
     Ok(ExitCode::SUCCESS)
 }
 

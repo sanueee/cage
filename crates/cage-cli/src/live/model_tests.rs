@@ -45,7 +45,7 @@ fn connections_open_and_close() {
     assert_eq!(m.lists("").active[0].since.timestamp(), 1);
 
     m.apply(&close(4, 1, "a.com:443", 10, 90));
-    m.apply(&fail(5, 2, "b.com:443", "прокси отказал"));
+    m.apply(&fail(5, 2, "b.com:443", "proxy refused"));
     assert!(active(&m).is_empty());
     assert_eq!(m.totals, Totals { up: 10, down: 90, started: 2, failed: 1, images: 0 });
     assert_eq!(hosts(&m), [("a.com", 100)]);
@@ -58,13 +58,13 @@ fn clipboard_events_do_not_touch_connections_with_the_same_number() {
     let mut image = event(2, 1, Kind::Clip, "");
     (image.route, image.down) = (None, 500);
     m.apply(&image);
-    let mut refused = fail(3, 1, "clipboard", "изображение больше лимита");
+    let mut refused = fail(3, 1, "clipboard", "image is larger than the limit");
     refused.route = None;
     m.apply(&refused);
     assert_eq!(active(&m), [("a.com:443", true)]);
     // An image is not network traffic.
     assert_eq!((m.totals.images, m.totals.down, m.totals.failed), (1, 0, 1));
-    assert_eq!(m.lists("").failures[0].target, "буфер обмена");
+    assert_eq!(m.lists("").failures[0].target, "clipboard");
 }
 
 #[test]
@@ -111,9 +111,9 @@ fn nothing_is_active_without_a_session() {
 #[test]
 fn repeated_failures_are_counted_in_one_row() {
     let mut m = running();
-    m.apply(&fail(1, 1, "a.com:443", "нет ответа"));
-    m.apply(&fail(2, 2, "b.com:443", "нет ответа"));
-    m.apply(&fail(3, 3, "a.com:443", "нет ответа"));
+    m.apply(&fail(1, 1, "a.com:443", "no answer"));
+    m.apply(&fail(2, 2, "b.com:443", "no answer"));
+    m.apply(&fail(3, 3, "a.com:443", "no answer"));
     let rows: Vec<_> = m.lists("").failures.iter().map(|f| (f.target.as_str(), f.count)).collect();
     assert_eq!(rows, [("a.com:443", 2), ("b.com:443", 1)]);
 }
@@ -125,7 +125,7 @@ fn the_filter_ignores_case_and_covers_every_list() {
     m.apply(&event(1, 2, Kind::Open, "pypi.org:443"));
     m.apply(&close(1, 3, "github.com:443", 1, 1));
     m.apply(&close(1, 4, "pypi.org:443", 1, 1));
-    m.apply(&fail(1, 5, "github.com:22", "отказ"));
+    m.apply(&fail(1, 5, "github.com:22", "refused"));
     let l = m.lists("GitHub");
     assert_eq!((l.active.len(), l.hosts.len(), l.failures.len()), (1, 1, 1));
 }
@@ -135,7 +135,7 @@ fn chart_columns_are_aligned_and_end_now() {
     let mut m = running();
     m.apply(&event(100, 1, Kind::Start, "a.com:443"));
     m.apply(&close(103, 1, "a.com:443", 1, 9));
-    m.apply(&fail(105, 2, "b.com:443", "отказ"));
+    m.apply(&fail(105, 2, "b.com:443", "refused"));
     m.apply(&close(9999, 3, "future.com:443", 1, 9));
     let slot = |bytes, started, failed| Slot { bytes, started, failed };
     let at = |s| DateTime::from_timestamp(s, 0).unwrap();
@@ -149,11 +149,11 @@ fn memory_is_bounded_and_sums_stay_exact() {
     for i in 0..20_000u64 {
         let name = format!("host-{i}.com:443");
         m.apply(&event(i as i64, i, Kind::Start, &name));
-        m.apply(&Event { down: i, ..fail(i as i64, i + 1_000_000, &name, "отказ") });
+        m.apply(&Event { down: i, ..fail(i as i64, i + 1_000_000, &name, "refused") });
     }
     assert!(m.active.len() <= MAX_ACTIVE && m.hosts.len() <= MAX_HOSTS);
     assert!(m.failures.len() <= MAX_FAILURES && m.seconds.len() <= MAX_SECONDS);
     let l = m.lists("");
     assert_eq!(l.hosts.iter().map(|h| h.bytes).sum::<u64>(), m.totals.down);
-    assert_eq!((l.hosts[0].name.as_str(), l.hosts.last().unwrap().name.as_str()), ("host-19999.com", "прочие"));
+    assert_eq!((l.hosts[0].name.as_str(), l.hosts.last().unwrap().name.as_str()), ("host-19999.com", "others"));
 }

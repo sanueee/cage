@@ -9,7 +9,7 @@ use std::{
 use anyhow::Context;
 use cage_core::Route;
 use cage_net::{Event, Kind};
-use chrono::{DateTime, Datelike, Local, NaiveDate, TimeZone};
+use chrono::{DateTime, Local, NaiveDate, TimeZone};
 
 use crate::{
     App, LogsArgs,
@@ -26,8 +26,8 @@ const POLL: Duration = Duration::from_millis(200);
 /// Time, kind and route with the gaps after them.
 const PREFIX: usize = 8 + 2 + 5 + 2 + 8 + 2;
 const GAP: usize = 2;
-/// `вверх 12.4 КБ  вниз  1.8 МБ  14.2 с`, without and with the duration.
-const DETAILS_NARROW: usize = 6 + 7 + 2 + 5 + 7;
+/// `up 12.4 KB  down  1.8 MB    14.2 s`, without and with the duration.
+const DETAILS_NARROW: usize = 3 + 7 + 2 + 5 + 7;
 const DETAILS_WIDE: usize = DETAILS_NARROW + 2 + 8;
 /// Names shorter than this are not worth cutting to make room for durations.
 const TARGET_COMFORT: usize = 28;
@@ -55,7 +55,7 @@ async fn print(app: &App, args: &LogsArgs) -> anyhow::Result<()> {
     let path = app.paths.log_file(&app.profile);
     // Installed first: Ctrl+C must end a long read with code 0 as well.
     let mut signals = args.follow.then(Signals::listen).transpose()?;
-    let unreadable = || format!("не удалось прочитать журнал {}", path.display());
+    let unreadable = || format!("failed to read the log {}", path.display());
 
     let (records, mut follower) =
         tail::last(&path, args.lines, |line| Record::parse(line, args.failed)).with_context(unreadable)?;
@@ -90,11 +90,11 @@ async fn print(app: &App, args: &LogsArgs) -> anyhow::Result<()> {
 
 fn hint(app: &App, args: &LogsArgs, exists: bool) -> String {
     let what = match (exists, args.failed) {
-        (false, _) => format!("Журнала профиля {} ещё нет: он появится после cage start.", app.profile),
-        (true, false) => "Журнал пуст: песочница ещё никуда не подключалась.".into(),
-        (true, true) => "Отказов в журнале нет.".into(),
+        (false, _) => format!("Profile {} has no log yet: it appears after cage start.", app.profile),
+        (true, false) => "The log is empty: the sandbox has not connected anywhere yet.".into(),
+        (true, true) => "The log has no failures.".into(),
     };
-    if args.follow { format!("{what} Жду событий, выход: Ctrl+C.") } else { what }
+    if args.follow { format!("{what} Waiting for events, Ctrl+C to exit.") } else { what }
 }
 
 /// `None` when nobody looks at a screen: then nothing is shortened, so that
@@ -177,7 +177,7 @@ impl<Tz: TimeZone<Offset: std::fmt::Display>> Printer<Tz> {
             return Ok(());
         }
         let mut out = anstream::stdout().lock();
-        writeln!(out, "{}", ui::paint(ui::DIM, "── журнал начат заново ──"))?;
+        writeln!(out, "{}", ui::paint(ui::DIM, "── the log was started over ──"))?;
         out.flush()
     }
 
@@ -190,7 +190,7 @@ impl<Tz: TimeZone<Offset: std::fmt::Display>> Printer<Tz> {
             let time = e.ts.with_timezone(&self.tz);
             if time.date_naive() != self.day {
                 self.day = time.date_naive();
-                out += &ui::paint(ui::DIM, format!("── {} ──", date(self.day)));
+                out += &ui::paint(ui::DIM, self.day.format("── %B %-d, %Y ──"));
                 out.push('\n');
             }
             out += &line(e, &time, layout);
@@ -244,34 +244,16 @@ fn line<Tz: TimeZone<Offset: std::fmt::Display>>(e: &Event, time: &DateTime<Tz>,
 fn details(e: &Event, durations: bool) -> String {
     let took = ui::duration(Duration::from_millis(e.ms));
     match e.kind {
-        Kind::Start => e.rule.as_deref().map_or_else(String::new, |r| format!("правило {}", text::clean(r))),
+        Kind::Start => e.rule.as_deref().map_or_else(String::new, |r| format!("rule {}", text::clean(r))),
         Kind::Open => took,
         Kind::Close => {
             let traffic =
-                format!("вверх {}  вниз {}", text::right(&ui::bytes(e.up), 7), text::right(&ui::bytes(e.down), 7));
+                format!("up {}  down {}", text::right(&ui::bytes(e.up), 7), text::right(&ui::bytes(e.down), 7));
             if durations { format!("{traffic}  {}", text::right(&took, 8)) } else { traffic }
         }
         Kind::Fail => text::reason(e),
-        Kind::Clip => format!("изображение {}", ui::bytes(e.down)),
+        Kind::Clip => format!("image {}", ui::bytes(e.down)),
     }
-}
-
-fn date(d: NaiveDate) -> String {
-    const MONTHS: [&str; 12] = [
-        "января",
-        "февраля",
-        "марта",
-        "апреля",
-        "мая",
-        "июня",
-        "июля",
-        "августа",
-        "сентября",
-        "октября",
-        "ноября",
-        "декабря",
-    ];
-    format!("{} {} {}", d.day(), MONTHS[d.month0() as usize], d.year())
 }
 
 #[cfg(test)]

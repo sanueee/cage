@@ -1,4 +1,4 @@
-//! Thin layer over `inquire`: Russian hints, lines that fit the terminal, Esc
+//! Thin layer over `inquire`: short hints, lines that fit the terminal, Esc
 //! as "one level up" and Ctrl+C as "leave the command".
 
 use std::{fmt, io::Write};
@@ -23,7 +23,7 @@ pub struct Interrupted;
 
 impl fmt::Display for Interrupted {
     fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
-        f.write_str("прервано")
+        f.write_str("interrupted")
     }
 }
 
@@ -77,13 +77,13 @@ fn invalid(message: &str) -> Validation {
 pub fn confirm(question: &str, default: bool) -> anyhow::Result<Option<bool>> {
     let prompt = Confirm {
         parser: &|s| match s.trim().to_lowercase().as_str() {
-            "д" | "да" | "y" | "yes" => Ok(true),
-            "н" | "нет" | "n" | "no" => Ok(false),
+            "y" | "yes" => Ok(true),
+            "n" | "no" => Ok(false),
             _ => Err(()),
         },
-        formatter: &|v| if v { "да".into() } else { "нет".into() },
-        default_value_formatter: &|v| if v { "Да/нет".into() } else { "да/Нет".into() },
-        error_message: "ответь да или нет (можно y или n)".into(),
+        formatter: &|v| if v { "yes".into() } else { "no".into() },
+        default_value_formatter: &|v| if v { "Y/n".into() } else { "y/N".into() },
+        error_message: "answer yes or no (y and n work too)".into(),
         ..Confirm::new(question)
     };
     ask(prompt.with_default(default).prompt())
@@ -120,7 +120,7 @@ fn layout<T>(options: Vec<(T, String, String)>, prefix: usize) -> Vec<Choice<T>>
 pub fn choose<T>(question: &str, options: Vec<(T, String, String)>, start: usize) -> anyhow::Result<Option<T>> {
     let options = layout(options, 2);
     let start = start.min(options.len().saturating_sub(1));
-    let help = hint("стрелки двигают, Enter выбирает, Esc назад");
+    let help = hint("arrows move, Enter selects, Esc goes back");
     let prompt = Select::new(question, options)
         .with_starting_cursor(start)
         .with_page_size(page_size())
@@ -137,14 +137,14 @@ pub fn choose_many(
     checked: &[usize],
 ) -> anyhow::Result<Option<Vec<usize>>> {
     let options = options.into_iter().enumerate().map(|(i, (name, about))| (i, name, about)).collect();
-    let help = hint("пробел отмечает, Enter подтверждает, Esc назад");
+    let help = hint("Space checks an item, Enter confirms, Esc goes back");
     let prompt = MultiSelect::new(question, layout(options, 6))
         .with_default(checked)
         .with_page_size(page_size())
         .without_filtering()
         .with_formatter(&|all| {
             if all.is_empty() {
-                "ничего".into()
+                "nothing".into()
             } else {
                 all.iter().map(|o| &*o.value.name).collect::<Vec<_>>().join(", ")
             }
@@ -173,7 +173,7 @@ pub fn path(
     files: bool,
     check: impl Fn(&str) -> Result<(), String> + Clone,
 ) -> anyhow::Result<Option<String>> {
-    let help = hint("Tab дополняет, стрелки выбирают из списка, ~ это домашняя папка, Esc назад");
+    let help = hint("Tab completes, arrows pick from the list, ~ is the home folder, Esc goes back");
     let prompt = Text::new(question)
         .with_initial_value(initial)
         .with_validator(validator(check))
@@ -209,7 +209,7 @@ pub fn secret(question: &str, help: &str) -> anyhow::Result<Option<Secret>> {
     let prompt = Password::new(question)
         .without_confirmation()
         .with_display_mode(PasswordDisplayMode::Masked)
-        .with_formatter(&|s| if s.is_empty() { "пусто".into() } else { "принято".into() })
+        .with_formatter(&|s| if s.is_empty() { "empty".into() } else { "accepted".into() })
         .with_help_message(&help);
     Ok(ask(prompt.prompt())?.map(Secret::new))
 }
@@ -225,7 +225,7 @@ pub fn list_menu(question: &str, lines: &[String], add: &str) -> anyhow::Result<
     let mut options: Vec<_> =
         lines.iter().enumerate().map(|(i, l)| (ListPick::Item(i), l.clone(), String::new())).collect();
     options.push((ListPick::Add, add.into(), String::new()));
-    options.push((ListPick::Done, "Готово".into(), String::new()));
+    options.push((ListPick::Done, "Done".into(), String::new()));
     // The likely next step: fill an empty list, leave a filled one.
     let start = if lines.is_empty() { 0 } else { options.len() - 1 };
     choose(question, options, start)
@@ -239,9 +239,9 @@ pub enum ItemAction {
 
 pub fn item_action(name: &str) -> anyhow::Result<Option<ItemAction>> {
     let options = vec![
-        (Some(ItemAction::Edit), "Изменить".into(), String::new()),
-        (Some(ItemAction::Remove), "Удалить".into(), String::new()),
-        (None, "Назад".into(), String::new()),
+        (Some(ItemAction::Edit), "Edit".into(), String::new()),
+        (Some(ItemAction::Remove), "Delete".into(), String::new()),
+        (None, "Back".into(), String::new()),
     ];
     Ok(choose(&fit(name, width().saturating_sub(4)), options, 0)?.flatten())
 }
@@ -264,7 +264,7 @@ pub fn edit_list(
     help: &str,
     check: impl Fn(&[String]) -> Result<(), String> + Clone,
 ) -> anyhow::Result<bool> {
-    while let Some(pick) = list_menu(question, items, "Добавить")? {
+    while let Some(pick) = list_menu(question, items, "Add")? {
         match pick {
             ListPick::Done => return Ok(true),
             ListPick::Add => {
@@ -276,13 +276,9 @@ pub fn edit_list(
                     }
                     all
                 };
-                let several = if entry == Entry::Words {
-                    ". Можно несколько через пробел или запятую"
-                } else {
-                    ""
-                };
+                let several = if entry == Entry::Words { ". Several can be separated by spaces or commas" } else { "" };
                 let help = format!("{help}{several}");
-                if let Some(input) = text("Добавить:", "", &help, |s| check(&with(s)))? {
+                if let Some(input) = text("Add:", "", &help, |s| check(&with(s)))? {
                     *items = with(&input);
                 }
             }
@@ -293,7 +289,7 @@ pub fn edit_list(
                         all[i] = input.to_owned();
                         all
                     };
-                    if let Some(input) = text("Новое значение:", &items[i], help, |s| check(&with(s)))? {
+                    if let Some(input) = text("New value:", &items[i], help, |s| check(&with(s)))? {
                         *items = with(&input);
                     }
                 }

@@ -28,12 +28,12 @@ pub async fn run(app: &App, args: StartArgs) -> anyhow::Result<ExitCode> {
     let problems = preflight::engine_problems(&cfg, &engine);
     preflight::print_issues(&problems);
     if validate::has_errors(&problems) {
-        anyhow::bail!("поправь лимиты: cage configure --profile {}", app.profile);
+        anyhow::bail!("fix the limits: cage configure --profile {}", app.profile);
     }
 
     refuse_second_session(app, &cfg).await?;
     if docker.is_running(&app.profile).await? {
-        ui::warn("найден контейнер от прерванной сессии, удаляю его");
+        ui::warn("found a container left from an interrupted session, removing it");
         docker.down(&app.profile).await?;
     }
     if !ensure_image(app, &cfg, &docker).await? {
@@ -48,8 +48,8 @@ pub async fn run(app: &App, args: StartArgs) -> anyhow::Result<ExitCode> {
             None => return Ok(ExitCode::SUCCESS),
         }
     } else {
-        ui::note("по правилам маршрутизации прокси не используется: весь трафик идёт напрямую через хост");
-        if keys::ask("Запустить?", "запустить", None, "выход")? != Answer::Yes {
+        ui::note("the routing rules do not use a proxy: all traffic goes directly through the host");
+        if keys::ask("Start?", "start", None, "quit")? != Answer::Yes {
             return Ok(ExitCode::SUCCESS);
         }
         None
@@ -63,13 +63,13 @@ pub async fn run(app: &App, args: StartArgs) -> anyhow::Result<ExitCode> {
     // The questions above may have waited for an answer for hours.
     refuse_second_session(app, &cfg).await?;
     let mut signals = Signals::listen()?;
-    ui::title("Запуск");
+    ui::title("Starting");
     let session = Session::open(app, &docker, &cfg, picked.as_ref()).await?;
     let result = run_session(app, &cfg, &docker, &session, &mut signals, args.command).await;
-    ui::note("останавливаю контейнер и мосты");
+    ui::note("stopping the container and the bridges");
     session.close().await;
     let code = result?;
-    ui::ok("сессия завершена, контейнер и мосты остановлены");
+    ui::ok("the session is over, the container and the bridges are stopped");
     Ok(code)
 }
 
@@ -77,7 +77,10 @@ pub async fn run(app: &App, args: StartArgs) -> anyhow::Result<ExitCode> {
 /// first one.
 async fn refuse_second_session(app: &App, cfg: &Config) -> anyhow::Result<()> {
     if session::is_alive(app, cfg).await.is_some() {
-        anyhow::bail!("профиль `{0}` уже запущен, второй терминал открывает cage attach --profile {0}", app.profile);
+        anyhow::bail!(
+            "profile `{0}` is already running, a second terminal is opened by cage attach --profile {0}",
+            app.profile
+        );
     }
     Ok(())
 }
@@ -88,11 +91,11 @@ async fn ensure_image(app: &App, cfg: &Config, docker: &Docker) -> anyhow::Resul
     let wanted = preflight::write_artifacts(app, cfg)?;
     let (question, no) = match preflight::image_state(docker, app, &wanted).await? {
         ImageState::Fresh => return Ok(true),
-        ImageState::Missing => ("Образ ещё не собран. Собрать сейчас?", "выход"),
-        ImageState::Outdated => ("Состав образа в конфиге изменился. Пересобрать?", "запустить старый"),
+        ImageState::Missing => ("The image is not built yet. Build it now?", "quit"),
+        ImageState::Outdated => ("What the image contains has changed in the config. Rebuild it?", "start the old one"),
     };
-    let missing = no == "выход";
-    match keys::ask(question, "собрать", None, no)? {
+    let missing = no == "quit";
+    match keys::ask(question, "build", None, no)? {
         Answer::Yes => {
             build::build(docker, app, false).await?;
             Ok(true)
@@ -106,7 +109,7 @@ fn remember(path: &Path, picked: Option<&Picked>) {
     let Some(p) = picked else { return };
     let new = ProfileState { last_proxy: Some(p.proxy.fingerprint()), last_ip: p.ip };
     if let Err(e) = state::write(path, &new) {
-        ui::warn(format!("не удалось запомнить прокси: {e}"));
+        ui::warn(format!("failed to remember the proxy: {e}"));
     }
 }
 
@@ -125,16 +128,16 @@ async fn run_session(
             session.up(&build_dir).await?;
             preflight::check_isolation(docker, app, cfg).await
         } => up?,
-        _ = signals.next() => anyhow::bail!("запуск прерван"),
+        _ = signals.next() => anyhow::bail!("startup interrupted"),
     }
-    ui::ok(format!("контейнер {} работает", app.profile.project()));
-    ui::note("ещё один терминал: cage attach    журнал сети: cage logs --live");
+    ui::ok(format!("container {} is running", app.profile.project()));
+    ui::note("one more terminal: cage attach    network log: cage logs --live");
     println!();
 
     let argv = if command.is_empty() { vec![cfg.container.shell.clone()] } else { command };
     let status = tokio::select! {
         s = docker.exec(&app.profile, &argv) => s?,
-        () = signals.terminated() => anyhow::bail!("терминал закрыт"),
+        () = signals.terminated() => anyhow::bail!("terminal closed"),
     };
     wait_for_other_terminals(app, docker, signals).await?;
     Ok(exit_code(status))
@@ -146,17 +149,16 @@ async fn wait_for_other_terminals(app: &App, docker: &Docker, signals: &mut Sign
     if open == 0 {
         return Ok(());
     }
-    ui::warn(format!("в контейнере ещё открыто терминалов: {open}"));
-    if keys::ask("Завершить сессию?", "завершить всё", None, "дождаться их закрытия")? == Answer::Yes
-    {
+    ui::warn(format!("terminals still open in the container: {open}"));
+    if keys::ask("End the session?", "end everything", None, "wait until they close")? == Answer::Yes {
         return Ok(());
     }
-    ui::note("жду закрытия остальных терминалов, Ctrl+C завершит сессию сразу");
+    ui::note("waiting for the other terminals to close, Ctrl+C ends the session at once");
     loop {
         tokio::select! {
             s = signals.next() => {
                 if s == Signal::Terminate {
-                    anyhow::bail!("терминал закрыт");
+                    anyhow::bail!("terminal closed");
                 }
                 return Ok(());
             }

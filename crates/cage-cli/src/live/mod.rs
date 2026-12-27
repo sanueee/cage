@@ -53,7 +53,7 @@ pub fn run(app: &App, failed_only: bool) -> anyhow::Result<ExitCode> {
 
     // `try_init` also installs a panic hook that restores the terminal.
     let result = ratatui::try_init()
-        .context("не удалось подготовить терминал")
+        .context("failed to prepare the terminal")
         .and_then(|mut terminal| watch(&mut terminal, app, &mut source, Ui::new(failed_only), &stop));
     ratatui::restore();
     task.abort();
@@ -127,7 +127,7 @@ impl Source {
                     model.log_restarted();
                 }
             })
-            .with_context(|| format!("не удалось прочитать журнал {}", log.display()))
+            .with_context(|| format!("failed to read the log {}", log.display()))
     }
 }
 

@@ -107,10 +107,10 @@ fn check_mount(cfg: &Config, paths: &Paths, index: usize, mount: Mount, field: &
 /// `Err` explains why the folder cannot be mounted, `Ok` carries warnings.
 pub fn check_host(cfg: &Config, paths: &Paths, host: &str) -> Result<Vec<String>, String> {
     if host.trim().is_empty() {
-        return Err("укажи папку, например ~/work".into());
+        return Err("give a folder, for example ~/work".into());
     }
     if expand_home(Path::new(host.trim())).is_file() {
-        return Err("это файл, а нужна папка".into());
+        return Err("this is a file, a folder is needed".into());
     }
     let mount = Mount { host: tidy_host(host), container: "/x".into(), mode: Default::default() };
     let issues = check_mount(cfg, paths, cfg.mounts.len(), mount, "host");
@@ -146,8 +146,10 @@ pub fn check_secret_file(cfg: &Config, paths: &Paths, source: &SecretRef) -> Res
     match hit {
         Some(i) => {
             let index = i.key["mounts[".len()..].split(']').next().and_then(|n| n.parse::<usize>().ok());
-            let folder = index.and_then(|n| cfg.mounts.get(n)).map_or("папка", |m| m.host.as_str());
-            Err(format!("этот файл увидит контейнер: он лежит в подключённой папке {folder}. Выбери другое место"))
+            let folder = index.and_then(|n| cfg.mounts.get(n)).map_or("a folder", |m| m.host.as_str());
+            Err(format!(
+                "the container would see this file: it is inside {folder}, which is mounted. Choose another place"
+            ))
         }
         None => Ok(()),
     }
@@ -235,9 +237,9 @@ mod tests {
         let c = Config::default();
         let host = |p: &str| root.join(p).display().to_string();
         assert_eq!(check_host(&c, &paths, &host("code")), Ok(vec![]));
-        assert!(check_host(&c, &paths, &host("cage")).unwrap_err().contains("настройки cage"));
-        assert!(check_host(&c, &paths, &host("nope")).unwrap_err().contains("не найдена"));
-        assert!(check_host(&c, &paths, &host("file")).unwrap_err().contains("файл"));
+        assert!(check_host(&c, &paths, &host("cage")).unwrap_err().contains("cage settings"));
+        assert!(check_host(&c, &paths, &host("nope")).unwrap_err().contains("not found"));
+        assert!(check_host(&c, &paths, &host("file")).unwrap_err().contains("is a file"));
         assert!(check_host(&c, &paths, " ").is_err());
     }
 

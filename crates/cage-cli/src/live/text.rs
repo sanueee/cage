@@ -24,7 +24,7 @@ pub fn clean(s: &str) -> String {
 pub fn target(e: &Event) -> String {
     match (e.kind, e.target.as_str()) {
         // The clipboard bridge reports failures under this name.
-        (Kind::Clip, _) | (_, "clipboard") => "буфер обмена".into(),
+        (Kind::Clip, _) | (_, "clipboard") => "clipboard".into(),
         // Connections that never got as far as naming a destination.
         (_, "") => "-".into(),
         (_, t) => clean(t),
@@ -33,7 +33,7 @@ pub fn target(e: &Event) -> String {
 
 /// Why the connection failed, safe to print.
 pub fn reason(e: &Event) -> String {
-    e.reason.as_deref().map_or_else(|| "причина не записана".into(), clean)
+    e.reason.as_deref().map_or_else(|| "no reason recorded".into(), clean)
 }
 
 /// Cuts the middle out. The end gets more room: it holds the registrable

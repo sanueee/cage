@@ -25,7 +25,8 @@ pub const BAD: Style = Style::new().fg(Color::Red);
 /// `[DIRECT]` and the gap after it.
 const ROUTE: usize = 10;
 const TIME: usize = 10;
-const AGE: usize = 11;
+/// `waiting 59 s`.
+const AGE: usize = 12;
 const BYTES: usize = 7;
 /// From here on a failure fits on one line.
 const WIDE: usize = 110;
@@ -48,21 +49,17 @@ fn active(conns: &[&Conn], running: bool, now: DateTime<Utc>, width: usize) -> T
         let age = age(now - c.since);
         let age = match c.open {
             true => Span::raw(text::right(&age, AGE)),
-            false => Span::styled(text::right(&format!("ждёт {age}"), AGE), CAUTION),
+            false => Span::styled(text::right(&format!("waiting {age}"), AGE), CAUTION),
         };
         vec![Line::from(vec![Span::raw(text::fit(&c.target, name) + "  "), route(c.route), age])]
     };
     Table {
         header: Some(Line::styled(
-            format!("{}  {}{}", text::fit("Адрес", name), text::fit("Маршрут", ROUTE), text::right("Длится", AGE)),
+            format!("{}  {}{}", text::fit("Address", name), text::fit("Route", ROUTE), text::right("Duration", AGE)),
             DIM,
         )),
         rows: conns.iter().map(row).collect(),
-        empty: if running {
-            "Сейчас открытых соединений нет"
-        } else {
-            "Сессия не запущена, начни её: cage start"
-        },
+        empty: if running { "No open connections now" } else { "Session not running, start it: cage start" },
     }
 }
 
@@ -90,9 +87,7 @@ fn hosts(hosts: &[&Host], totals: &Totals, width: usize) -> Table {
         ]);
         vec![Line::from(spans)]
     };
-    Table {
-        header: None, rows: hosts.iter().map(row).collect(), empty: "Пока ни одно соединение не закрылось"
-    }
+    Table { header: None, rows: hosts.iter().map(row).collect(), empty: "No connection has closed yet" }
 }
 
 fn failures(failures: &[&Failure], clock: Clock, one_line: bool, width: usize) -> Table {
@@ -115,7 +110,7 @@ fn failures(failures: &[&Failure], clock: Clock, one_line: bool, width: usize) -
         let reason = text::cut(&f.reason, width.saturating_sub(TIME));
         vec![Line::from(spans), Line::from(vec![Span::raw(" ".repeat(TIME)), Span::styled(reason, BAD)])]
     };
-    Table { header: None, rows: failures.iter().map(row).collect(), empty: "Отказов не было" }
+    Table { header: None, rows: failures.iter().map(row).collect(), empty: "There were no failures" }
 }
 
 fn route(route: Option<Route>) -> Span<'static> {
@@ -138,7 +133,7 @@ impl Table {
             }
         };
         if !ui.filter.is_empty() {
-            table.empty = "Под фильтр ничего не подходит";
+            table.empty = "Nothing matches the filter";
         }
         table
     }
@@ -163,6 +158,6 @@ impl Table {
         for (y, line) in (area.y..area.bottom()).zip(shown) {
             frame.render_widget(line, Rect { y, height: 1, ..area });
         }
-        (total > fit).then(|| format!("{}-{} из {total}", *scroll + 1, *scroll + fit))
+        (total > fit).then(|| format!("{}-{} of {total}", *scroll + 1, *scroll + fit))
     }
 }

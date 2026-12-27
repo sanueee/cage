@@ -17,7 +17,7 @@ fn sample() -> Vec<Event> {
         Event { up: 12_698, down: 1_887_437, ms: 14_200, ..event(&at("55"), Kind::Close, "api.example.com:443") };
     let mut fail = event(&at("58"), Kind::Fail, "router.local:80");
     fail.route = Some(Route::Direct);
-    fail.reason = Some("адрес локальной сети: 192.168.1.1".into());
+    fail.reason = Some("local network address: 192.168.1.1".into());
     let clip = Event { down: 348_160, ..event(&at("59"), Kind::Clip, "") };
     vec![event(&at("40"), Kind::Start, "api.example.com:443"), open, close, fail, clip]
 }
@@ -36,10 +36,10 @@ fn columns_line_up() {
         render(&sample(), Some(119)),
         [
             "12:03:40  START  [PROXY]   api.example.com:443",
-            "12:03:41  OPEN   [PROXY]   api.example.com:443  87 мс",
-            "12:03:55  CLOSE  [PROXY]   api.example.com:443  вверх 12.4 КБ  вниз  1.8 МБ    14.2 с",
-            "12:03:58  FAIL   [DIRECT]  router.local:80      адрес локальной сети: 192.168.1.1",
-            "12:03:59  CLIP             буфер обмена         изображение 340 КБ",
+            "12:03:41  OPEN   [PROXY]   api.example.com:443  87 ms",
+            "12:03:55  CLOSE  [PROXY]   api.example.com:443  up 12.4 KB  down  1.8 MB    14.2 s",
+            "12:03:58  FAIL   [DIRECT]  router.local:80      local network address: 192.168.1.1",
+            "12:03:59  CLIP             clipboard            image 340 KB",
         ]
     );
 }
@@ -48,7 +48,8 @@ fn columns_line_up() {
 fn never_wider_than_the_screen() {
     let mut events = sample();
     events.push(event("2026-03-05T12:04:00Z", Kind::Fail, &format!("{}.example.com:443", "long-label.".repeat(20))));
-    events[5].reason = Some("прокси отказал: соединение запрещено правилами сервера, попробуй другой прокси".into());
+    events[5].reason =
+        Some("proxy refused: the server rules do not allow this connection, try a different proxy".into());
     for screen in [59, 79, 99, 159] {
         let lines = render(&events, Some(screen));
         assert!(lines.iter().all(|l| text::width(l) <= screen), "{screen}: {lines:#?}");
@@ -79,13 +80,13 @@ fn a_new_day_gets_a_separator() {
         event("2026-03-06T00:00:02Z", Kind::Start, "c:1"),
     ];
     let lines = render(&events, Some(100));
-    assert_eq!((lines.len(), lines[1].as_str()), (4, "── 6 марта 2026 ──"));
+    assert_eq!((lines.len(), lines[1].as_str()), (4, "── March 6, 2026 ──"));
 }
 
 #[test]
 fn sandbox_text_cannot_drive_the_terminal() {
     let mut e = event("2026-03-05T12:00:00Z", Kind::Fail, "evil\x1b]0;title\x07.com:443");
-    e.reason = Some("\x1b[2J\r\nгрязь".into());
+    e.reason = Some("\x1b[2J\r\ndirt".into());
     let day = NaiveDate::from_ymd_opt(2026, 3, 5).unwrap();
     let text = Printer { tz: Utc, json: false, widest_target: 0, day }.render([&e].into_iter(), Some(100));
     assert_eq!(text.lines().count(), 1);

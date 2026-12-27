@@ -20,31 +20,31 @@ pub fn edit(cfg: &mut Config) -> anyhow::Result<bool> {
 
     let options = Module::ALL.iter().map(|m| (m.name().into(), m.summary().into())).collect();
     let checked = positions(&Module::ALL, |m| draft.environment.modules.contains(m));
-    let Some(picked) = prompt::choose_many("Инструменты:", options, &checked)? else { return Ok(false) };
+    let Some(picked) = prompt::choose_many("Tools:", options, &checked)? else { return Ok(false) };
     draft.environment.modules = picked.into_iter().map(|i| Module::ALL[i]).collect();
 
-    let options = AGENTS.iter().map(|a| (a.name.into(), format!("{}, команда {}", a.npm, a.command))).collect();
+    let options = AGENTS.iter().map(|a| (a.name.into(), format!("{}, command {}", a.npm, a.command))).collect();
     let checked = positions(&AGENTS, |a| a.installed(&draft));
-    let Some(picked) = prompt::choose_many("AI-агенты:", options, &checked)? else { return Ok(false) };
+    let Some(picked) = prompt::choose_many("AI agents:", options, &checked)? else { return Ok(false) };
     for (i, agent) in AGENTS.iter().enumerate() {
         agent.set(&mut draft, picked.contains(&i));
     }
 
     let env = &draft.environment;
     let has_extra = !(env.apt.is_empty() && env.pip.is_empty() && extra_npm(&draft).is_empty());
-    let Some(more) = prompt::confirm("Указать дополнительные пакеты apt, pip или npm?", has_extra)?
-    else {
+    let Some(more) = prompt::confirm("Add extra apt, pip or npm packages?", has_extra)? else {
         return Ok(false);
     };
     if more {
-        let Some(apt) = packages("Пакеты apt:", &env.apt, "Например: ripgrep jq", is_apt_package)? else {
+        let Some(apt) = packages("apt packages:", &env.apt, "For example: ripgrep jq", is_apt_package)? else {
             return Ok(false);
         };
-        let Some(pip) = packages("Пакеты pip:", &env.pip, "Например: ruff requests==2.32.3", is_pip_requirement)?
+        let Some(pip) = packages("pip packages:", &env.pip, "For example: ruff requests==2.32.3", is_pip_requirement)?
         else {
             return Ok(false);
         };
-        let Some(npm) = packages("Пакеты npm:", &extra_npm(&draft), "Например: prettier typescript@5", is_npm_package)?
+        let Some(npm) =
+            packages("npm packages:", &extra_npm(&draft), "For example: prettier typescript@5", is_npm_package)?
         else {
             return Ok(false);
         };
@@ -55,7 +55,7 @@ pub fn edit(cfg: &mut Config) -> anyhow::Result<bool> {
 
     let implied = implied_modules(&draft);
     if !implied.is_empty() {
-        ui::note(format!("добавятся сами, потому что нужны остальным: {}", implied.join(", ")));
+        ui::note(format!("added automatically because the others need them: {}", implied.join(", ")));
     }
     *cfg = draft;
     Ok(true)
@@ -71,7 +71,7 @@ fn packages(
     example: &str,
     ok: fn(&str) -> bool,
 ) -> anyhow::Result<Option<Vec<String>>> {
-    let help = format!("{example}. Через пробел или запятую, пустая строка: ничего");
+    let help = format!("{example}. Separate with spaces or commas, empty line: nothing");
     let check = |s: &str| reject(&split_list(s), ok, example).map_or(Ok(()), Err);
     Ok(prompt::text(question, &current.join(" "), &help, check)?.map(|s| split_list(&s)))
 }

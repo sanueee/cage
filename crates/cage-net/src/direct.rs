@@ -32,7 +32,7 @@ pub(crate) enum DirectError {
     NotFound,
     #[error("name not found ({0})")]
     Resolve(io::Error),
-    #[error("address {0} is blocked by the SSRF filter: {1}")]
+    #[error("{0} is blocked by the SSRF filter: {1}")]
     Blocked(IpAddr, String),
     #[error("server did not answer within {} s", .0.as_secs_f32())]
     Timeout(Duration),
