@@ -153,7 +153,7 @@ ip_check_url = "https://api.ipify.org"
 liveness_url = "https://www.gstatic.com/generate_204"
 
 [proxy]
-source = "keychain:default-proxies"   # или file:ПУТЬ, env:ИМЯ, none
+source = "keychain:proxies-default"   # или file:ПУТЬ, env:ИМЯ, none
 
 [reputation]
 provider = "proxycheck.io"   # или ipapi.is, ipqualityscore (нужен ключ), none
@@ -258,7 +258,7 @@ default = "direct"
 proxy = ["*.anthropic.com", "*.openai.com"]
 
 [proxy]
-source = "keychain:default-proxies"
+source = "keychain:proxies-default"
 ```
 
 **Без прокси: только изоляция файлов и фильтр сети**

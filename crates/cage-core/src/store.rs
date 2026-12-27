@@ -144,6 +144,11 @@ fn merge(dst: &mut Table, src: &Table, defaults: Option<&Table>) {
                 dst.insert(key, new.clone());
             }
             (Some(old), _) if same(old, new) => {}
+            // `[[mounts]]` that became empty: a plain `mounts = []` would lose
+            // the section comment and its place, so the key goes away.
+            (Some(Item::ArrayOfTables(_)), Item::Value(_)) if default.is_some_and(|d| same(d, new)) => {
+                dst.remove(key);
+            }
             (Some(Item::Table(old)), Item::Table(new)) => merge(old, new, default.and_then(Item::as_table)),
             (Some(Item::ArrayOfTables(old)), Item::ArrayOfTables(new)) if old.len() == new.len() => {
                 for (o, n) in old.iter_mut().zip(new) {
@@ -275,6 +280,7 @@ mod tests {
         cfg.agents.push(Agent { command: "codex".into(), mode: AgentMode::Wrap, alias: None });
         let new = update(&old, &cfg).unwrap();
         assert_eq!(toml::from_str::<Config>(&new).unwrap(), cfg, "{new}");
+        assert!(!new.contains("mounts"), "{new}");
     }
 
     #[test]
