@@ -6,6 +6,7 @@
 //! ```
 
 pub mod bridge;
+mod direct;
 pub mod events;
 pub mod gate;
 pub mod socks;
