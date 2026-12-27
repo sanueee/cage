@@ -236,7 +236,7 @@ checksum = "776dfebd015e2d8732c684a2c71003674ccb49457b539b9e82151ba38e96dd7c"
 
 [[package]]
 name = "cage-check"
-version = "0.1.0"
+version = "0.1.1"
 dependencies = [
  "bytes",
  "cage-core",
@@ -257,7 +257,7 @@ dependencies = [
 
 [[package]]
 name = "cage-cli"
-version = "0.1.0"
+version = "0.1.1"
 dependencies = [
  "anstream",
  "anstyle",
@@ -284,7 +284,7 @@ dependencies = [
 
 [[package]]
 name = "cage-clip"
-version = "0.1.0"
+version = "0.1.1"
 dependencies = [
  "arboard",
  "bytes",
@@ -303,7 +303,7 @@ dependencies = [
 
 [[package]]
 name = "cage-core"
-version = "0.1.0"
+version = "0.1.1"
 dependencies = [
  "directories",
  "dunce",
@@ -321,7 +321,7 @@ dependencies = [
 
 [[package]]
 name = "cage-docker"
-version = "0.1.0"
+version = "0.1.1"
 dependencies = [
  "cage-core",
  "cage-net",
@@ -336,7 +336,7 @@ dependencies = [
 
 [[package]]
 name = "cage-net"
-version = "0.1.0"
+version = "0.1.1"
 dependencies = [
  "bytes",
  "cage-core",

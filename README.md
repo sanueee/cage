@@ -100,6 +100,7 @@ On start `cage` checks the last proxy, shows the external IP and warns you if it
 | `cage logs` | the bridge log. `-f`: follow, `--failed`: failures only, `--live`: live dashboard |
 | `cage doctor` | checks Docker, the config, permissions, ports, the proxy and the clipboard |
 | `cage profile list`, `use`, `remove` | manages profiles |
+| `cage theme`, `cage theme NAME` | shows the colour themes, chooses one |
 
 Every command accepts `--profile NAME`. Sessions of different profiles can run at the same time.
 
@@ -132,6 +133,12 @@ This is `cage logs --live` in a second terminal (the data is made up). From top 
 
  q quit  Tab panel  j/k scroll  p pause  f failures  / filter  ? help
 ```
+
+### Colours
+
+The text, the questions of the wizard and the dashboard share one theme of four colours with fixed meanings: accent (headings, keys, the `[PROXY]` route), good, caution (warnings, the `[DIRECT]` route) and failure. There are four themes with the colours of [Tokyo Night](https://github.com/folke/tokyonight.nvim), [Catppuccin](https://github.com/catppuccin/palette), [Gruvbox](https://github.com/morhetz/gruvbox) and [Rosé Pine](https://github.com/rose-pine/neovim). `cage theme` shows them all in your terminal.
+
+`cage` asks the terminal whether its background is light and then takes darker shades. If the colours still do not suit your terminal, `cage theme terminal` uses the ones set in it, and the variable `NO_COLOR=1` turns colours off.
 
 ## Configuration
 
