@@ -32,8 +32,9 @@ fn screen(profiles: &[Row], folder: &str, cli: &clap::Command, width: usize) -> 
     let heading = |text: &str| ui::paint(accent.bold(), text);
     let room = |column: usize| width.saturating_sub(INDENT.len() + column).max(20);
 
-    let mut out = vec![heading(&format!("Welcome to cage {}", cli.get_version().unwrap_or_default()))];
-    out.extend(flow(&about(cli), width, &[]));
+    let name = format!("cage {}", cli.get_version().unwrap_or_default());
+    let mut out = vec![heading("You're in the cage now!")];
+    out.extend(flow(&format!("{name}  {}", about(cli)), width, &[(ui::BOLD, &name)]));
 
     out.extend([String::new(), heading("Profiles on this computer")]);
     if profiles.is_empty() {

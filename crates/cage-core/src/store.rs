@@ -98,7 +98,10 @@ pub fn render_new(cfg: &Config) -> String {
 }
 
 const SECTION_COMMENTS: &[(&str, &str)] = &[
-    ("container", "The non-root user, the starting folder and the shell."),
+    (
+        "container",
+        "The non-root user and the host name (user@hostname in the prompt), the starting folder and the shell.",
+    ),
     (
         "environment",
         "What the image contains. Everything in this section is built into the image and survives a restart.\n\

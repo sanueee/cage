@@ -4,7 +4,7 @@ use std::process::ExitCode;
 
 use anyhow::Context;
 use cage_core::{
-    Config,
+    Config, ProfileName,
     store::{self, Settings},
     validate,
 };
@@ -13,13 +13,18 @@ use crate::{
     App, InitArgs, preflight, ui,
     wizard::{
         self, Wizard, prompt,
-        sections::{self, for_this_machine, routing_first_run},
+        sections::{self, container_first_run, for_this_machine, routing_first_run},
         summary::{Section, brief, overview},
         text::wrap,
     },
 };
 
-const STEPS: [(Section, &str); 6] = [
+const STEPS: [(Section, &str); 7] = [
+    // Comes first: the paths of the folders start with the home folder of the user.
+    (
+        Section::Container,
+        "The user name and the host name inside the container. Every prompt there starts with them: user@host.",
+    ),
     (
         Section::Folders,
         "The container sees only the folders of this computer that you mount here. It has no access to anything else.",
@@ -36,6 +41,9 @@ const STEPS: [(Section, &str); 6] = [
     ),
     (Section::Limits, "How much of this computer's resources the container may use."),
 ];
+
+/// The steps and the summary after them.
+const PAGES: usize = STEPS.len() + 1;
 
 pub async fn run(app: &App, args: InitArgs) -> anyhow::Result<ExitCode> {
     ui::require_terminal()?;
@@ -56,23 +64,12 @@ pub async fn run(app: &App, args: InitArgs) -> anyhow::Result<ExitCode> {
 
 /// `true` when the profile has been saved.
 fn create(app: &App) -> anyhow::Result<bool> {
-    ui::title(format!("New profile {}", app.profile));
-    prompt::say(
-        "Six short steps: folders, tools, proxy, routes, IP check and limits. On the seventh you see the summary \
-         and decide whether to save it. Nothing is written before that: Esc goes one step back or leaves the \
-         wizard, Ctrl+C leaves at once.",
-    );
     let mut cfg = Config { resources: for_this_machine(), ..Config::default() };
     let mut wiz = Wizard::new(app);
 
     let mut n = 0;
-    while let Some((section, about)) = STEPS.get(n) {
-        ui::step(n + 1, STEPS.len() + 1, section.title(), &wrap(about, prompt::width()));
-        let done = match section {
-            Section::Routing => routing_first_run(&mut cfg)?,
-            _ => sections::edit(*section, &mut cfg, &mut wiz)?,
-        };
-        if done {
+    while n < STEPS.len() {
+        if run_step(n, true, &mut cfg, &mut wiz)? {
             n += 1;
         } else {
             match ask_way_out(n)? {
@@ -82,6 +79,45 @@ fn create(app: &App) -> anyhow::Result<bool> {
         }
     }
     confirm_and_save(app, &mut cfg, &mut wiz)
+}
+
+/// Shows the page of a step and asks its questions; `false` means Esc. On the
+/// first run some steps ask in a guided order, later they are plain menus.
+fn run_step(n: usize, first_run: bool, cfg: &mut Config, wiz: &mut Wizard) -> anyhow::Result<bool> {
+    let (section, about) = STEPS[n];
+    turn_page(wiz.profile)?;
+    if first_run && n == 0 {
+        prompt::say(
+            "The wizard goes through a few short steps and ends with a summary, where you decide whether to save the \
+             profile. Nothing is written before that: Esc goes one step back or leaves the wizard, Ctrl+C leaves at \
+             once.",
+        );
+    }
+    ui::step(n + 1, PAGES, section.title(), &wrap(about, prompt::width()));
+    let done = match section {
+        Section::Container if first_run => container_first_run(cfg)?,
+        Section::Routing if first_run => routing_first_run(cfg)?,
+        _ => sections::edit(section, cfg, wiz)?,
+    };
+    if section == Section::Routing && cfg.proxy.source.is_none() {
+        // The page says that there is nothing to choose and asks no question,
+        // so nothing else would keep it on the screen.
+        wait_for_enter()?;
+    }
+    Ok(done)
+}
+
+/// The next page must not take away a warning that nobody had time to read.
+fn turn_page(profile: &ProfileName) -> anyhow::Result<()> {
+    if ui::has_unread() {
+        wait_for_enter()?;
+    }
+    ui::page(format!("New profile {profile}"));
+    Ok(())
+}
+
+fn wait_for_enter() -> anyhow::Result<()> {
+    prompt::text("Press Enter to continue", "", "", |_| Ok(())).map(drop)
 }
 
 /// The step to continue with after Esc, `None` to leave the wizard.
@@ -103,8 +139,8 @@ enum Final {
 
 fn confirm_and_save(app: &App, cfg: &mut Config, wiz: &mut Wizard) -> anyhow::Result<bool> {
     loop {
-        let total = STEPS.len() + 1;
-        ui::step(total, total, "Summary", "Any section can be changed now or later.");
+        turn_page(wiz.profile)?;
+        ui::step(PAGES, PAGES, "Summary", "Any section can be changed now or later.");
         prompt::show_table(&overview(cfg, &STEPS.map(|s| s.0)));
         let issues = validate::validate(cfg, &app.paths);
         preflight::print_issues(&issues);
@@ -121,9 +157,9 @@ fn confirm_and_save(app: &App, cfg: &mut Config, wiz: &mut Wizard) -> anyhow::Re
                 Err(e) => ui::fail(format!("profile not saved: {e:#}")),
             },
             Some(Final::Fix) => {
-                let menu = STEPS.iter().map(|(s, _)| (*s, s.title().into(), brief(*s, cfg))).collect();
-                if let Some(section) = prompt::choose("Section:", menu, 0)? {
-                    sections::edit(section, cfg, wiz)?;
+                let menu = STEPS.iter().enumerate().map(|(n, (s, _))| (n, s.title().into(), brief(*s, cfg))).collect();
+                if let Some(n) = prompt::choose("Section:", menu, 0)? {
+                    run_step(n, false, cfg, wiz)?;
                 }
             }
             None if prompt::confirm("Leave without saving?", false)? == Some(false) => {}
