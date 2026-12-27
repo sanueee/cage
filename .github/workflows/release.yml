@@ -16,14 +16,15 @@ jobs:
       matrix:
         include:
           - { os: macos-latest, target: aarch64-apple-darwin }
-          - { os: macos-latest, target: x86_64-apple-darwin }
+          # Its own pool of machines, so the two Mac builds do not wait in one
+          # queue, and the binary is started on the processor it is made for.
+          - { os: macos-26-intel, target: x86_64-apple-darwin }
           - { os: windows-latest, target: x86_64-pc-windows-msvc }
     runs-on: ${{ matrix.os }}
     steps:
       - uses: actions/checkout@v7
       - run: rustup toolchain install stable --profile minimal -t ${{ matrix.target }} && rustup default stable
       - run: cargo build --release --locked --package cage-cli --target ${{ matrix.target }}
-      # Apple Silicon runs Intel binaries through Rosetta.
       - run: target/${{ matrix.target }}/release/cage --version
       - name: Package
         shell: bash
