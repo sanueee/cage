@@ -85,6 +85,9 @@ fn check_container(cfg: &Config, r: &mut Report) {
     }
     if !is_dns_label(&cfg.container.hostname) {
         r.error("container.hostname", "only Latin letters, digits and hyphens are allowed, up to 63 characters");
+    } else if cfg.container.hostname.eq_ignore_ascii_case("gate") {
+        // /etc/hosts maps the host name to the container itself and wins over DNS.
+        r.error("container.hostname", "this name is taken by the gateway container, the network would not work");
     }
     if !cfg.container.workdir.is_empty()
         && let Err(why) = check_container_path(&cfg.container.workdir)
@@ -508,6 +511,17 @@ mod tests {
     fn default_config_only_lacks_a_proxy() {
         assert_eq!(static_errors(&Config::default()), ["proxy.source"]);
         assert!(validate_static(&usable()).is_empty());
+    }
+
+    #[test]
+    fn host_name_is_a_label_and_not_the_gateway() {
+        let mut c = usable();
+        for (name, ok) in
+            [("lab-2", true), ("gateway", true), ("", false), ("a.b", false), ("-a", false), ("Gate", false)]
+        {
+            c.container.hostname = name.into();
+            assert_eq!(static_errors(&c).is_empty(), ok, "{name}");
+        }
     }
 
     #[test]
