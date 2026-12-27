@@ -112,7 +112,8 @@ pub fn duration(d: Duration) -> String {
     match ms {
         0..1000 => format!("{ms} ms"),
         1000..60_000 => format!("{:.1} s", d.as_secs_f32()),
-        _ => format!("{}:{:02} min", d.as_secs() / 60, d.as_secs() % 60),
+        60_000..3_600_000 => format!("{}:{:02} min", d.as_secs() / 60, d.as_secs() % 60),
+        _ => format!("{}:{:02} h", d.as_secs() / 3600, d.as_secs() / 60 % 60),
     }
 }
 
@@ -129,5 +130,7 @@ mod tests {
         assert_eq!(duration(Duration::from_millis(87)), "87 ms");
         assert_eq!(duration(Duration::from_millis(1250)), "1.2 s");
         assert_eq!(duration(Duration::from_secs(125)), "2:05 min");
+        assert_eq!(duration(Duration::from_secs(3599)), "59:59 min");
+        assert_eq!(duration(Duration::from_secs(6059)), "1:40 h");
     }
 }

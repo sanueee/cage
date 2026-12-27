@@ -37,7 +37,7 @@ fn columns_line_up() {
         [
             "12:03:40  START  [PROXY]   api.example.com:443",
             "12:03:41  OPEN   [PROXY]   api.example.com:443  87 ms",
-            "12:03:55  CLOSE  [PROXY]   api.example.com:443  up 12.4 KB  down  1.8 MB    14.2 s",
+            "12:03:55  CLOSE  [PROXY]   api.example.com:443  up 12.4 KB  down  1.8 MB     14.2 s",
             "12:03:58  FAIL   [DIRECT]  router.local:80      local network address: 192.168.1.1",
             "12:03:59  CLIP             clipboard            image 340 KB",
         ]

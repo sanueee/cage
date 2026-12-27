@@ -26,9 +26,11 @@ const POLL: Duration = Duration::from_millis(200);
 /// Time, kind and route with the gaps after them.
 const PREFIX: usize = 8 + 2 + 5 + 2 + 8 + 2;
 const GAP: usize = 2;
-/// `up 12.4 KB  down  1.8 MB    14.2 s`, without and with the duration.
+/// `up 12.4 KB  down  1.8 MB     14.2 s`, without and with the duration.
 const DETAILS_NARROW: usize = 3 + 7 + 2 + 5 + 7;
-const DETAILS_WIDE: usize = DETAILS_NARROW + 2 + 8;
+const DETAILS_WIDE: usize = DETAILS_NARROW + 2 + TOOK;
+/// The longest one is `59:59 min`.
+const TOOK: usize = 9;
 /// Names shorter than this are not worth cutting to make room for durations.
 const TARGET_COMFORT: usize = 28;
 const TARGET_MIN: usize = 12;
@@ -249,7 +251,7 @@ fn details(e: &Event, durations: bool) -> String {
         Kind::Close => {
             let traffic =
                 format!("up {}  down {}", text::right(&ui::bytes(e.up), 7), text::right(&ui::bytes(e.down), 7));
-            if durations { format!("{traffic}  {}", text::right(&took, 8)) } else { traffic }
+            if durations { format!("{traffic}  {}", text::right(&took, TOOK)) } else { traffic }
         }
         Kind::Fail => text::reason(e),
         Kind::Clip => format!("image {}", ui::bytes(e.down)),

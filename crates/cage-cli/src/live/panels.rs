@@ -25,8 +25,8 @@ pub const BAD: Style = Style::new().fg(Color::Red);
 /// `[DIRECT]` and the gap after it.
 const ROUTE: usize = 10;
 const TIME: usize = 10;
-/// `waiting 59 s`.
-const AGE: usize = 12;
+/// `waiting 4 min`.
+const AGE: usize = 13;
 const BYTES: usize = 7;
 /// From here on a failure fits on one line.
 const WIDE: usize = 110;
@@ -46,10 +46,11 @@ pub struct Table {
 fn active(conns: &[&Conn], running: bool, now: DateTime<Utc>, width: usize) -> Table {
     let name = width.saturating_sub(ROUTE + AGE + 2);
     let row = |c: &&Conn| {
-        let age = age(now - c.since);
-        let age = match c.open {
-            true => Span::raw(text::right(&age, AGE)),
-            false => Span::styled(text::right(&format!("waiting {age}"), AGE), CAUTION),
+        let since = now - c.since;
+        let age = match (c.open, since.num_minutes()) {
+            (true, _) => Span::raw(text::right(&age(since), AGE)),
+            (false, 0) => Span::styled(text::right(&format!("waiting {}", age(since)), AGE), CAUTION),
+            (false, min) => Span::styled(text::right(&format!("waiting {min} min"), AGE), CAUTION),
         };
         vec![Line::from(vec![Span::raw(text::fit(&c.target, name) + "  "), route(c.route), age])]
     };

@@ -89,18 +89,18 @@ async fn refuse_second_session(app: &App, cfg: &Config) -> anyhow::Result<()> {
 /// refused and there is nothing to run.
 async fn ensure_image(app: &App, cfg: &Config, docker: &Docker) -> anyhow::Result<bool> {
     let wanted = preflight::write_artifacts(app, cfg)?;
-    let (question, no) = match preflight::image_state(docker, app, &wanted).await? {
+    let state = preflight::image_state(docker, app, &wanted).await?;
+    let (question, no) = match state {
         ImageState::Fresh => return Ok(true),
         ImageState::Missing => ("The image is not built yet. Build it now?", "quit"),
         ImageState::Outdated => ("The image contents have changed in the config. Rebuild?", "start the old one"),
     };
-    let missing = no == "quit";
     match keys::ask(question, "build", None, no)? {
         Answer::Yes => {
             build::build(docker, app, false).await?;
             Ok(true)
         }
-        _ => Ok(!missing),
+        _ => Ok(state == ImageState::Outdated),
     }
 }
 
@@ -150,7 +150,15 @@ async fn wait_for_other_terminals(app: &App, docker: &Docker, signals: &mut Sign
         return Ok(());
     }
     ui::warn(format!("terminals still open in the container: {open}"));
-    if keys::ask("End the session?", "end everything", None, "wait until they close")? == Answer::Yes {
+    // Reading a key from a terminal that is gone never returns, so it must not
+    // stand between the signal and the cleanup.
+    let question =
+        tokio::task::spawn_blocking(|| keys::ask("End the session?", "end everything", None, "wait until they close"));
+    let answer = tokio::select! {
+        a = question => a??,
+        () = signals.terminated() => anyhow::bail!("terminal closed"),
+    };
+    if answer == Answer::Yes {
         return Ok(());
     }
     ui::note("waiting for the other terminals to close, Ctrl+C ends the session at once");

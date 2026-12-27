@@ -36,6 +36,7 @@ use view::Screen;
 
 const TICK: Duration = Duration::from_millis(200);
 const PORT_CHECK: Duration = Duration::from_secs(5);
+const EXIT_LIMIT: Duration = Duration::from_secs(1);
 
 pub fn run(app: &App, failed_only: bool) -> anyhow::Result<ExitCode> {
     let mut signals = Signals::listen()?;
@@ -45,6 +46,10 @@ pub fn run(app: &App, failed_only: bool) -> anyhow::Result<ExitCode> {
         async move {
             signals.next().await;
             stop.store(true, Relaxed);
+            // `watch` stops by itself unless its terminal is gone: crossterm
+            // then spins inside `poll` forever.
+            tokio::time::sleep(EXIT_LIMIT).await;
+            std::process::exit(1);
         }
     });
     // Read before the screen is taken over: a log can be large or unreadable.

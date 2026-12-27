@@ -11,8 +11,6 @@ cage start     proxy check, confirmation, a terminal inside the container
 
 An agent inside `cage` sees only the folders you allowed and reaches the network only through a bridge on your computer. The bridge cannot be bypassed: the container has no other route out.
 
-The program itself currently speaks only Russian: the wizard, messages and `--help`. Commands, options and config keys are in English.
-
 ## Contents
 
 - [How it works](#how-it-works)
@@ -107,31 +105,31 @@ Every command accepts `--profile NAME`. Sessions of different profiles can run a
 This is `cage logs --live` in a second terminal (the data is made up). From top to bottom: totals, traffic and new connections over time, open connections next to traffic by address, failures.
 
 ```text
- cage default   сессия идёт 5 мин 21 с, с 14:57                                            15:02:24
+ cage default   running 5 min 21 s, since 18:50                                            18:55:29
 
- Скачано         Отправлено       Открыто         Соединений      Отказов          Картинок
- 22.3 МБ         292 КБ           2               8               1                0
+ Downloaded      Uploaded         Open            Started         Failures         Images
+ 22.3 MB         292 KB           2               8               1                0
 
- ── Объём закрытых соединений ───────────────────────────────────────────────────── столбец: 2 с ──
- 17.5 МБ                                                                    █
+ ── Volume of closed connections ─────────────────────────────────────────────────── column: 2 s ──
+ 17.5 MB                                                                    █
                                                                             █
                                                                             █
-       0                                                            ▅       █     ▄    ▁       ▁
- Новые соединения
-       1                                                           █   █    █   █    █    █   ██
-       0                                                           █   █    █   █    █    █   ██
-                                 -2 мин                        -1 мин                        сейчас
+       0                                                             ▅      █     ▄    ▁       ▁
+ New connections
+       1                                                            █   █   █   █     █    █  ██
+       0                                                            █   █   █   █     █    █  ██
+                                 -2 min                        -1 min                           now
 
- ━━ Открытые соединения 2 ━━━━━━━━━━━━━━━━━━━━━━━━━━━   ── Трафик по адресам ──────────────────────
- Адрес                          Маршрут        Длится   registry.npmjs.org    ━━━━━━── 17.5 МБ  77%
- api.anthropic.com:443          [PROXY]           5 с   deb.debian.org        ━───────  2.3 МБ  10%
- pypi.org:443                   [DIRECT]          7 с   github.com            ━───────  1.8 МБ   8%
-                                                        api.anthropic.com     ━─────── 1022 КБ   4%
+ ━━ Open connections 2 ━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━   ── Traffic by host ────────────────────────
+ Address                       Route         Duration   registry.npmjs.org    ━━━━━━── 17.5 MB  77%
+ api.anthropic.com:443         [PROXY]            5 s   deb.debian.org        ━───────  2.3 MB  10%
+ pypi.org:443                  [DIRECT]           7 s   github.com            ━───────  1.8 MB   8%
+                                                        api.anthropic.com     ━─────── 1022 KB   4%
 
- ── Отказы 1 ──────────────────────────────────────────────────────────────────────────────────────
- 15:01:59  [DIRECT]  printer.example.org:443        адрес 192.168.1.40 заблокирован SSRF-фильтром:…
+ ── Failures 1 ────────────────────────────────────────────────────────────────────────────────────
+ 18:55:04  [DIRECT]  printer.example.org:443        192.168.1.40 is blocked by the SSRF filter: lo…
 
- q выход  Tab панель  j/k листать  p пауза  f отказы  / фильтр  ? помощь
+ q quit  Tab panel  j/k scroll  p pause  f failures  / filter  ? help
 ```
 
 ## Configuration
