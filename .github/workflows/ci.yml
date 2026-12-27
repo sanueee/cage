@@ -8,6 +8,10 @@ on:
 permissions:
   contents: read
 
+concurrency:
+  group: ${{ github.ref }}
+  cancel-in-progress: true
+
 env:
   CARGO_TERM_COLOR: always
 
@@ -24,7 +28,9 @@ jobs:
       - run: cargo fmt --all --check
         if: matrix.os == 'ubuntu-latest'
       - run: cargo clippy --workspace --all-targets --locked -- -D warnings
+      # Lint findings must not hide test results.
       - run: cargo test --workspace --locked
+        if: ${{ !cancelled() }}
 
   # Builds the images for real and checks the isolation from inside.
   docker:
