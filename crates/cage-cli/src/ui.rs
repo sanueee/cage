@@ -1,0 +1,125 @@
+//! Shared look of the terminal output. Text labels instead of symbols, colour
+//! only where it adds meaning. `anstream` drops styling when the output is not
+//! a terminal or `NO_COLOR` is set.
+
+use std::{fmt::Display, io::IsTerminal, time::Duration};
+
+use anstyle::{AnsiColor, Color, Style};
+use inquire::ui::{Color as InquireColor, RenderConfig, StyleSheet, Styled};
+
+const fn fg(c: AnsiColor) -> Style {
+    Style::new().fg_color(Some(Color::Ansi(c)))
+}
+
+pub const GOOD: Style = fg(AnsiColor::Green);
+pub const CAUTION: Style = fg(AnsiColor::Yellow);
+pub const BAD: Style = fg(AnsiColor::Red);
+pub const ACCENT: Style = fg(AnsiColor::Cyan);
+pub const DIM: Style = Style::new().dimmed();
+pub const BOLD: Style = Style::new().bold();
+
+pub fn paint(style: Style, text: impl Display) -> String {
+    format!("{style}{text}{style:#}")
+}
+
+pub fn ok(msg: impl Display) {
+    anstream::println!("{} {msg}", paint(GOOD, "[ ok ]"));
+}
+
+pub fn warn(msg: impl Display) {
+    anstream::eprintln!("{} {msg}", paint(CAUTION, "[warn]"));
+}
+
+pub fn fail(msg: impl Display) {
+    anstream::eprintln!("{} {msg}", paint(BAD, "[fail]"));
+}
+
+/// Secondary information, aligned with the labelled lines.
+pub fn note(msg: impl Display) {
+    anstream::println!("       {}", paint(DIM, msg));
+}
+
+pub fn title(msg: impl Display) {
+    anstream::println!("\n{}", paint(ACCENT.bold(), msg));
+}
+
+/// `2/7  Папки` heading of a wizard step with a one-line explanation.
+pub fn step(n: usize, total: usize, name: &str, hint: &str) {
+    anstream::println!("\n{}  {}", paint(ACCENT, format!("{n}/{total}")), paint(BOLD, name));
+    anstream::println!("{}", paint(DIM, hint));
+}
+
+/// Prompts need a real terminal; scripts get a clear message instead.
+pub fn require_terminal() -> anyhow::Result<()> {
+    if std::io::stdin().is_terminal() && std::io::stdout().is_terminal() {
+        Ok(())
+    } else {
+        anyhow::bail!("этой команде нужен интерактивный терминал")
+    }
+}
+
+/// Call once before the first prompt.
+pub fn setup_prompts() {
+    let accent = StyleSheet::new().with_fg(InquireColor::DarkCyan);
+    let dim = StyleSheet::new().with_fg(InquireColor::DarkGrey);
+    let mut theme = RenderConfig::default_colored();
+    if std::env::var_os("NO_COLOR").is_some_and(|v| !v.is_empty()) {
+        theme = RenderConfig::empty();
+    } else {
+        theme.answer = accent;
+        theme.help_message = dim;
+        theme.prompt_prefix = Styled::new("?").with_fg(InquireColor::DarkCyan);
+        theme.answered_prompt_prefix = Styled::new(">").with_fg(InquireColor::DarkGreen);
+    }
+    inquire::set_global_render_config(theme);
+}
+
+/// `None` when the user pressed Esc or Ctrl+C.
+pub fn answered<T>(result: inquire::error::InquireResult<T>) -> anyhow::Result<Option<T>> {
+    use inquire::InquireError::{OperationCanceled, OperationInterrupted};
+    match result {
+        Ok(v) => Ok(Some(v)),
+        Err(OperationCanceled | OperationInterrupted) => Ok(None),
+        Err(e) => Err(e.into()),
+    }
+}
+
+pub fn bytes(n: u64) -> String {
+    const UNITS: [&str; 5] = ["Б", "КБ", "МБ", "ГБ", "ТБ"];
+    let mut value = n as f64;
+    let mut unit = 0;
+    while value >= 1024.0 && unit + 1 < UNITS.len() {
+        value /= 1024.0;
+        unit += 1;
+    }
+    if unit == 0 || value >= 100.0 {
+        format!("{value:.0} {}", UNITS[unit])
+    } else {
+        format!("{value:.1} {}", UNITS[unit])
+    }
+}
+
+pub fn duration(d: Duration) -> String {
+    let ms = d.as_millis();
+    match ms {
+        0..1000 => format!("{ms} мс"),
+        1000..60_000 => format!("{:.1} с", d.as_secs_f32()),
+        _ => format!("{}:{:02} мин", d.as_secs() / 60, d.as_secs() % 60),
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn human_units() {
+        assert_eq!(bytes(0), "0 Б");
+        assert_eq!(bytes(1023), "1023 Б");
+        assert_eq!(bytes(1536), "1.5 КБ");
+        assert_eq!(bytes(300 << 20), "300 МБ");
+        assert_eq!(duration(Duration::from_millis(87)), "87 мс");
+        assert_eq!(duration(Duration::from_millis(1250)), "1.2 с");
+        assert_eq!(duration(Duration::from_secs(125)), "2:05 мин");
+    }
+}

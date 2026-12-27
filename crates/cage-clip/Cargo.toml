@@ -1,0 +1,25 @@
+[package]
+name = "cage-clip"
+description = "Read-only, image-only clipboard bridge for cage"
+version.workspace = true
+edition.workspace = true
+rust-version.workspace = true
+license.workspace = true
+repository.workspace = true
+
+[dependencies]
+bytes.workspace = true
+cage-core.workspace = true
+cage-net.workspace = true
+http-body-util.workspace = true
+hyper.workspace = true
+hyper-util.workspace = true
+png.workspace = true
+thiserror.workspace = true
+tokio.workspace = true
+
+[target.'cfg(any(target_os = "macos", windows))'.dependencies]
+arboard.workspace = true
+
+[lints]
+workspace = true
