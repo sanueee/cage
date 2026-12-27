@@ -7,3 +7,4 @@ pub mod logs;
 pub mod profile;
 pub mod start;
 pub mod theme;
+pub mod welcome;

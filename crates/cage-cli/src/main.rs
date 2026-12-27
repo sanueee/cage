@@ -15,17 +15,17 @@ use std::process::ExitCode;
 
 use anyhow::Context;
 use cage_core::{Config, Paths, ProfileName, store};
-use clap::{Args, Parser, Subcommand};
+use clap::{Args, CommandFactory, FromArgMatches, Parser, Subcommand};
 
 #[derive(Parser)]
 #[command(name = "cage", version, about = "Isolated Linux sandbox for CLI tools and AI agents")]
-#[command(propagate_version = true, arg_required_else_help = true)]
+#[command(propagate_version = true)]
 struct Cli {
     /// Configuration profile (default: the one chosen with `cage profile use`)
     #[arg(short, long, global = true, value_name = "NAME")]
     profile: Option<ProfileName>,
     #[command(subcommand)]
-    command: Command,
+    command: Option<Command>,
 }
 
 #[derive(Subcommand)]
@@ -36,7 +36,7 @@ enum Command {
     Configure,
     /// Generate the Dockerfile and compose.yaml and build the image
     Build(BuildArgs),
-    /// Check the proxy, start the bridges and open a session in the container
+    /// Check the proxy and open a session in the container
     Start(StartArgs),
     /// Open one more terminal in the running container
     Attach(AttachArgs),
@@ -135,8 +135,26 @@ impl App {
     }
 }
 
+/// `Cli::parse()` with the colours of the program, which are known only at run
+/// time and cannot be written into the attributes above.
+fn parse() -> Cli {
+    let mut command = Cli::command().styles(ui::help_styles());
+    let matches = command.get_matches_mut();
+    Cli::from_arg_matches(&matches).unwrap_or_else(|e| e.format(&mut command).exit())
+}
+
+/// Comes before everything that prints, help included. Settings that cannot be
+/// read are reported by the commands that need them.
+fn choose_theme() {
+    let saved = Paths::discover().and_then(|p| store::Settings::load(&p).ok()).and_then(|s| s.theme);
+    if let Some(problem) = theme::activate(saved.as_deref()) {
+        ui::warn(problem);
+    }
+}
+
 fn main() -> ExitCode {
-    let cli = Cli::parse();
+    choose_theme();
+    let cli = parse();
     let runtime = match tokio::runtime::Runtime::new() {
         Ok(r) => r,
         Err(e) => {
@@ -155,28 +173,25 @@ fn main() -> ExitCode {
 
 async fn run(cli: Cli) -> anyhow::Result<ExitCode> {
     let paths = Paths::discover().context("failed to find the home folder")?;
-    let settings = store::Settings::load(&paths)?;
-    if let Some(problem) = theme::activate(settings.theme.as_deref()) {
-        ui::warn(problem);
-    }
     let profile = match cli.profile {
         Some(p) => p,
-        None => match settings.default_profile {
+        None => match store::Settings::load(&paths)?.default_profile {
             Some(p) => p.parse().context("settings.toml: default_profile")?,
             None => ProfileName::default(),
         },
     };
     let app = App { paths, profile };
     match cli.command {
-        Command::Init(a) => commands::init::run(&app, a).await,
-        Command::Configure => commands::configure::run(&app).await,
-        Command::Build(a) => commands::build::run(&app, a).await,
-        Command::Start(a) => commands::start::run(&app, a).await,
-        Command::Attach(a) => commands::attach::run(&app, a).await,
-        Command::Logs(a) => commands::logs::run(&app, a).await,
-        Command::Doctor => commands::doctor::run(&app).await,
-        Command::Profile(c) => commands::profile::run(&app, c).await,
-        Command::Theme { name } => commands::theme::run(&app.paths, name.as_deref()),
+        None => commands::welcome::run(&app),
+        Some(Command::Init(a)) => commands::init::run(&app, a).await,
+        Some(Command::Configure) => commands::configure::run(&app).await,
+        Some(Command::Build(a)) => commands::build::run(&app, a).await,
+        Some(Command::Start(a)) => commands::start::run(&app, a).await,
+        Some(Command::Attach(a)) => commands::attach::run(&app, a).await,
+        Some(Command::Logs(a)) => commands::logs::run(&app, a).await,
+        Some(Command::Doctor) => commands::doctor::run(&app).await,
+        Some(Command::Profile(c)) => commands::profile::run(&app, c).await,
+        Some(Command::Theme { name }) => commands::theme::run(&app.paths, name.as_deref()),
     }
 }
 
@@ -186,7 +201,14 @@ mod tests {
 
     #[test]
     fn cli_definition_is_consistent() {
-        use clap::CommandFactory;
         Cli::command().debug_assert();
+    }
+
+    #[test]
+    fn only_the_top_level_works_without_a_command() {
+        for args in [&["cage"][..], &["cage", "--profile", "work"]] {
+            assert!(Cli::try_parse_from(args).unwrap().command.is_none(), "{args:?}");
+        }
+        assert!(Cli::try_parse_from(["cage", "profile"]).is_err());
     }
 }
