@@ -16,7 +16,7 @@ use tokio::{
 };
 
 use crate::{
-    direct::{Direct, io_text},
+    direct::Direct,
     events::{Event, EventSink, Kind},
     gate::{self, GateError, GateToken},
     serve::Server,
@@ -125,17 +125,20 @@ struct Gate {
 impl Gate {
     /// Any local program can connect here, so a port scan must not be able to
     /// flood the log.
+    ///
+    /// A peer that leaves without a header asked for nothing: that is how
+    /// `cage start` and `cage doctor` find out whether a session is alive.
     fn log_rejected(&self, e: &GateError, server: &Server) {
+        if matches!(e, GateError::Io(_)) {
+            return;
+        }
         let mut last = self.last_logged.lock().unwrap_or_else(PoisonError::into_inner);
         if last.is_some_and(|t| t.elapsed() < REJECT_LOG_INTERVAL) {
             return;
         }
         *last = Some(Instant::now());
         let mut event = Event::new(server.next_id(), Kind::Fail);
-        event.reason = Some(match e {
-            GateError::Io(e) => format!("соединение не прошло проверку шлюза: {}", io_text(e)),
-            e => e.to_string(),
-        });
+        event.reason = Some(e.to_string());
         server.events.emit(event);
     }
 }

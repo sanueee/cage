@@ -317,6 +317,17 @@ async fn counting(ip: &str) -> (u16, Arc<AtomicUsize>) {
 }
 
 #[tokio::test]
+async fn a_probe_of_the_port_leaves_no_record() {
+    let mut h = direct_to(&["127.0.0.1"]).start().await;
+    drop(TcpStream::connect(h.bridge.local_addr()).await.unwrap());
+    // A rejected token is recorded, so the first record proves the point.
+    tokio::time::sleep(Duration::from_millis(50)).await;
+    h.token = GateToken::random();
+    let _s = h.client().await;
+    assert_eq!(h.event().await.reason, Some(GateError::BadToken.to_string()));
+}
+
+#[tokio::test]
 async fn wrong_token_gets_no_answer_and_one_record() {
     let mut h = direct_to(&["127.0.0.1"]).start().await;
     h.token = GateToken::random();
