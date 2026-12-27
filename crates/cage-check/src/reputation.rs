@@ -174,17 +174,21 @@ fn proxycheck_io(json: &Value, ip: IpAddr) -> IpReport {
     let (network, place, found) = (&json["network"], &json["location"], &json["detections"]);
     let attacks = json["attack_history"].as_object();
     let attacked = attacks.map(|a| a.values().any(|count| number(count).is_some_and(|n| n > 0.0)));
+    let (vpn, proxy) = (flag(&found["vpn"]), flag(&found["proxy"]));
+    // Any detected proxy gets a risk close to 100 here. The number only repeats
+    // the flag, and would turn every proxy into an `F` whatever its history.
+    let risk = score(&found["risk"]).filter(|_| any([vpn, proxy]) != Some(true));
     IpReport {
         asn: as_number(&network["asn"]),
         org: text(&network["organisation"]).or_else(|| text(&network["provider"])),
         country: text(&place["country_code"]).or_else(|| text(&place["country_name"])),
         city: text(&place["city_name"]),
         datacenter: flag(&found["hosting"]),
-        vpn: flag(&found["vpn"]),
-        proxy: flag(&found["proxy"]),
+        vpn,
+        proxy,
         tor: flag(&found["tor"]),
         abuser: any([flag(&found["compromised"]), attacked]),
-        risk: score(&found["risk"]),
+        risk,
         ..blank(ip)
     }
 }
@@ -354,6 +358,17 @@ mod tests {
         "abuse_velocity": "medium", "mobile": false, "fraud_score": 25, "request_id": "0w8WYS"}"#;
 
     #[test]
+    fn proxycheck_risk_does_not_repeat_the_proxy_flag() {
+        let answer = |proxy: bool, risk: u8| {
+            let body =
+                format!(r#"{{"status": "ok", "1.1.1.1": {{"detections": {{"proxy": {proxy}, "risk": {risk}}}}}}}"#);
+            read(Service::ProxycheckIo, 200, &body).unwrap()
+        };
+        assert_eq!((answer(true, 100).risk, answer(true, 100).grade), (None, Grade::C));
+        assert_eq!((answer(false, 80).risk, answer(false, 80).grade), (Some(80), Grade::D));
+    }
+
+    #[test]
     fn reads_documented_answers() {
         assert_eq!(
             read(Service::IpapiIs, 200, IPAPI_IS).unwrap(),
@@ -385,8 +400,8 @@ mod tests {
                 proxy: Some(false),
                 tor: Some(false),
                 abuser: Some(true),
-                risk: Some(100),
-                grade: Grade::F,
+                risk: None,
+                grade: Grade::D,
             }
         );
         assert_eq!(

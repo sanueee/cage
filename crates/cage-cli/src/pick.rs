@@ -192,6 +192,9 @@ fn print_report(r: &IpReport) {
     row("Сеть", network);
     let place: Vec<_> = [&r.country, &r.city].into_iter().flatten().map(String::as_str).collect();
     row("Место", if place.is_empty() { "неизвестно".into() } else { place.join(", ") });
+    if !r.has_signals() {
+        return row("Грейд", "нет данных: без API-ключа сервис не сообщает о рисках");
+    }
     let risks = risks(r);
     let score = r.risk.map(|n| format!(" (оценка риска {n} из 100)")).unwrap_or_default();
     row("Риски", format!("{}{score}", if risks.is_empty() { "не найдены".into() } else { risks.join(", ") }));

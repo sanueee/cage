@@ -156,7 +156,7 @@ liveness_url = "https://www.gstatic.com/generate_204"
 source = "keychain:default-proxies"   # или file:ПУТЬ, env:ИМЯ, none
 
 [reputation]
-provider = "ipapi.is"        # или proxycheck.io, ipqualityscore, none
+provider = "proxycheck.io"   # или ipapi.is, ipqualityscore (нужен ключ), none
 api_key = "none"
 
 [clipboard]

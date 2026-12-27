@@ -296,7 +296,8 @@ pub enum Provider {
     #[default]
     #[serde(rename = "none")]
     None,
-    /// <https://ipapi.is>, the key is optional.
+    /// <https://ipapi.is>. Without a key it reports the owner and the location
+    /// but no risk flags.
     #[serde(rename = "ipapi.is")]
     IpapiIs,
     /// <https://proxycheck.io>, the key is optional.
