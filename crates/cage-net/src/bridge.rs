@@ -139,3 +139,6 @@ impl Gate {
         server.events.emit(event);
     }
 }
+
+#[cfg(test)]
+mod tests;
