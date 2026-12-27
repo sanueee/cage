@@ -306,6 +306,9 @@ pub enum Provider {
     /// <https://www.ipqualityscore.com>, the key is required.
     #[serde(rename = "ipqualityscore")]
     IpQualityScore,
+    /// <https://cleanip.io>, the key is required.
+    #[serde(rename = "cleanip.io")]
+    CleanIp,
 }
 
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]

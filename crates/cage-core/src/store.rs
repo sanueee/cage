@@ -126,7 +126,11 @@ const SECTION_COMMENTS: &[(&str, &str)] = &[
         "Where the SOCKS5 list comes from: none, keychain:NAME, env:VARIABLE, file:PATH.\n\
          The list itself stays on the host.",
     ),
-    ("reputation", "IP reputation check. provider: none, ipapi.is, proxycheck.io, ipqualityscore."),
+    (
+        "reputation",
+        "IP reputation check. provider: none, cleanip.io, ipapi.is, proxycheck.io, ipqualityscore.\n\
+         cleanip.io and ipqualityscore need a key.",
+    ),
     ("clipboard", "Clipboard bridge: images only, read-only."),
     ("security", "Container restrictions. Loosen them only if you understand the consequences."),
     ("resources", "Limits. Sizes: 512m, 4g."),

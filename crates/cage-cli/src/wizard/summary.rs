@@ -73,6 +73,7 @@ pub fn provider_name(p: Provider) -> &'static str {
         Provider::IpapiIs => "ipapi.is",
         Provider::ProxycheckIo => "proxycheck.io",
         Provider::IpQualityScore => "ipqualityscore",
+        Provider::CleanIp => "cleanip.io",
     }
 }
 
