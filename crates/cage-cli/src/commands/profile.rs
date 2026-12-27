@@ -72,11 +72,10 @@ fn list(paths: &Paths) -> anyhow::Result<ExitCode> {
     for name in &names {
         let marker =
             if name.as_str() == default { ui::paint(ui::DIM, "  (по умолчанию)") } else { String::new() };
-        let shown = pad(name.as_str(), column);
         match store::load(&paths.profile_file(name)) {
-            Ok(cfg) => anstream::println!("{shown}{}{marker}", short_summary(&cfg)),
+            Ok(cfg) => anstream::println!("{}{}{marker}", pad(name.as_str(), column), short_summary(&cfg)),
             // The file is in the message, so it can be opened and fixed.
-            Err(e) => ui::fail(format!("{shown}{e}{marker}")),
+            Err(e) => ui::fail(format!("{name}{marker}: {}", e.to_string().trim_end())),
         }
     }
     Ok(ExitCode::SUCCESS)
@@ -145,7 +144,9 @@ async fn remove(app: &App) -> anyhow::Result<bool> {
     }
 
     ui::title(format!("Удаление профиля {name}"));
-    prompt::say(&format!("Будут удалены файл {}, журнал и образы Docker этого профиля.", file.display()));
+    prompt::say(
+        "Будут удалены файл профиля, журнал сети и образы Docker. Подключённые папки этого компьютера не изменятся.",
+    );
     if prompt::confirm(&format!("Удалить профиль {name}?"), false)? != Some(true) {
         return Ok(false);
     }

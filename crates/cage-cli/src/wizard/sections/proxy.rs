@@ -229,7 +229,7 @@ fn add_proxies(lines: &mut Vec<(Secret, String)>) -> anyhow::Result<()> {
             }
         }
         for (_, why) in parse_list(input.expose()).errors {
-            ui::fail(format!("не распознан: {why}"));
+            ui::fail(format!("строка пропущена: {why}"));
         }
     }
     Ok(())
