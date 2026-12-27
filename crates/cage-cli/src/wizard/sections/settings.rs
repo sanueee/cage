@@ -196,7 +196,7 @@ pub fn security(cfg: &mut Config) -> anyhow::Result<()> {
             (NoNewPrivileges, "Block privilege escalation", yes_no(s.no_new_privileges).into()),
             (TmpNoexec, "Block running programs from /tmp", yes_no(s.tmp_noexec).into()),
             (CapDrop, "Drop all capabilities", yes_no(drops_all).into()),
-            (CapAdd, "Give back single capabilities", extra),
+            (CapAdd, "Give back individual capabilities", extra),
         ];
         field_menu("Security:", &fields)?
     } {

@@ -92,7 +92,7 @@ async fn ensure_image(app: &App, cfg: &Config, docker: &Docker) -> anyhow::Resul
     let (question, no) = match preflight::image_state(docker, app, &wanted).await? {
         ImageState::Fresh => return Ok(true),
         ImageState::Missing => ("The image is not built yet. Build it now?", "quit"),
-        ImageState::Outdated => ("What the image contains has changed in the config. Rebuild it?", "start the old one"),
+        ImageState::Outdated => ("The image contents have changed in the config. Rebuild?", "start the old one"),
     };
     let missing = no == "quit";
     match keys::ask(question, "build", None, no)? {

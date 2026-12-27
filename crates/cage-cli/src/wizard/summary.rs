@@ -172,16 +172,15 @@ fn fields(section: Section, c: &Config) -> Vec<Field> {
             one("IP check address", &c.network.ip_check_url),
             one("proxy check address", &c.network.liveness_url),
         ],
-        Section::Clipboard => vec![
-            one("clipboard images", yes_no(c.clipboard.enabled)),
-            one("size", format!("up to {} MB", c.clipboard.max_mb)),
-        ],
+        Section::Clipboard => {
+            vec![one("images", yes_no(c.clipboard.enabled)), one("size", format!("up to {} MB", c.clipboard.max_mb))]
+        }
         Section::Security => vec![
             one("read-only root", yes_no(c.security.read_only)),
             one("privilege escalation blocked", yes_no(c.security.no_new_privileges)),
             one("running from /tmp blocked", yes_no(c.security.tmp_noexec)),
             many("dropped capabilities", c.security.cap_drop.clone()),
-            many("added capabilities", c.security.cap_add.clone()),
+            many("extra capabilities", c.security.cap_add.clone()),
         ],
         Section::Agents => vec![many("", c.agents.iter().map(agent_line))],
         Section::Git => vec![
@@ -326,7 +325,7 @@ fn weakened(c: &Config) -> Vec<&'static str> {
         (!s.no_new_privileges, "privilege escalation"),
         (!s.tmp_noexec, "running from /tmp"),
         (!s.cap_drop.iter().any(|x| x == "ALL"), "not all capabilities dropped"),
-        (!s.cap_add.is_empty(), "capabilities added"),
+        (!s.cap_add.is_empty(), "extra capabilities"),
     ]
     .into_iter()
     .filter_map(|(on, name)| on.then_some(name))
@@ -392,7 +391,7 @@ mod tests {
         assert_eq!(brief(Section::Security, &c), "all restrictions are on");
         c.security.read_only = false;
         c.security.cap_add = vec!["NET_RAW".into()];
-        assert_eq!(brief(Section::Security, &c), "weakened: writable root, capabilities added");
+        assert_eq!(brief(Section::Security, &c), "weakened: writable root, extra capabilities");
         c.environment.npm = vec!["prettier".into()];
         assert_eq!(brief(Section::Tools, &c), "git, node + 1 package");
         for s in Section::ALL {

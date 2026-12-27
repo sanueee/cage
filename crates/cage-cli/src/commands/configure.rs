@@ -29,7 +29,7 @@ pub async fn run(app: &App) -> anyhow::Result<ExitCode> {
             Ok(ExitCode::SUCCESS)
         }
         Ok(Outcome::Saved(new)) if needs_rebuild(&app.profile, &old, &new) => {
-            wizard::offer_build(app, "What the image contains has changed, it needs a rebuild.").await
+            wizard::offer_build(app, "The image contents have changed, a rebuild is needed.").await
         }
         Ok(Outcome::Saved(_)) => Ok(ExitCode::SUCCESS),
         Ok(Outcome::Discarded) => wizard::cancelled(Ok(())),

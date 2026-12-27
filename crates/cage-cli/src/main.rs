@@ -93,7 +93,7 @@ pub struct LogsArgs {
     /// Live dashboard: active connections, traffic and errors
     #[arg(long, conflicts_with_all = ["follow", "json"])]
     pub live: bool,
-    /// Only refused and failed connections
+    /// Only failures
     #[arg(long)]
     pub failed: bool,
     /// Raw JSON lines
