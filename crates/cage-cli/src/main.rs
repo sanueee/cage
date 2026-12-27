@@ -127,15 +127,22 @@ impl App {
     }
 }
 
-#[tokio::main]
-async fn main() -> ExitCode {
-    match run(Cli::parse()).await {
-        Ok(code) => code,
+fn main() -> ExitCode {
+    let cli = Cli::parse();
+    let runtime = match tokio::runtime::Runtime::new() {
+        Ok(r) => r,
         Err(e) => {
-            ui::fail(format!("{e:#}"));
-            ExitCode::FAILURE
+            ui::fail(format!("не удалось запустить cage: {e}"));
+            return ExitCode::FAILURE;
         }
-    }
+    };
+    let code = runtime.block_on(run(cli)).unwrap_or_else(|e| {
+        ui::fail(format!("{e:#}"));
+        ExitCode::FAILURE
+    });
+    // Dropping the runtime would wait for a clipboard call the OS is stuck in.
+    runtime.shutdown_timeout(std::time::Duration::from_millis(500));
+    code
 }
 
 async fn run(cli: Cli) -> anyhow::Result<ExitCode> {

@@ -18,7 +18,7 @@ mod native {
     use objc2_app_kit::NSPasteboard;
     use objc2_foundation::{NSArray, NSString};
 
-    use super::{check_size, convert, unavailable};
+    use super::{check_bitmap, check_size, convert, unavailable};
     use crate::ClipError;
 
     const PNG: &str = "public.png";
@@ -43,7 +43,7 @@ mod native {
                 return Ok(Some(png.to_vec()));
             }
             let Some(tiff) = pasteboard.dataForType(&NSString::from_str(TIFF)) else { return Ok(None) };
-            check_size(tiff.len(), max_mb)?;
+            check_bitmap(tiff.len(), max_mb)?;
             convert(max_mb)
         })
     }
@@ -62,7 +62,7 @@ mod native {
 
     use clipboard_win::{Clipboard, ErrorCode, formats::CF_DIBV5, is_format_avail, raw, register_format};
 
-    use super::{check_size, convert, unavailable};
+    use super::{check_bitmap, check_size, convert, unavailable};
     use crate::ClipError;
 
     /// Other programs hold the clipboard for a few milliseconds at a time.
@@ -86,7 +86,7 @@ mod native {
         if !is_format_avail(CF_DIBV5) {
             return Ok(None);
         }
-        check_size(size(CF_DIBV5), max_mb)?;
+        check_bitmap(size(CF_DIBV5), max_mb)?;
         // `arboard` opens the clipboard itself, and only one owner is allowed.
         drop(open);
         convert(max_mb)
@@ -134,7 +134,7 @@ fn convert(max_mb: u32) -> Result<Option<Vec<u8>>, ClipError> {
 #[cfg(any(target_os = "macos", windows, test))]
 fn encode(width: usize, height: usize, rgba: &[u8], max_mb: u32) -> Result<Vec<u8>, ClipError> {
     let bytes = width.checked_mul(height).and_then(|n| n.checked_mul(4)).ok_or(ClipError::TooLarge(max_mb))?;
-    check_size(bytes, max_mb)?;
+    check_bitmap(bytes, max_mb)?;
     let png = try_encode(width, height, rgba).map_err(|_| unavailable("не удалось преобразовать изображение в PNG"))?;
     check_size(png.len(), max_mb)?;
     Ok(png)
@@ -156,6 +156,13 @@ fn try_encode(width: usize, height: usize, rgba: &[u8]) -> Result<Vec<u8>, Box<d
 #[cfg(any(target_os = "macos", windows, test))]
 fn check_size(bytes: usize, max_mb: u32) -> Result<(), ClipError> {
     if bytes as u64 > u64::from(max_mb) << 20 { Err(ClipError::TooLarge(max_mb)) } else { Ok(()) }
+}
+
+/// Uncompressed pictures are much larger than the PNG they become, so they get
+/// a limit of their own: 256 MB is enough for an 8K screen.
+#[cfg(any(target_os = "macos", windows, test))]
+fn check_bitmap(bytes: usize, max_mb: u32) -> Result<(), ClipError> {
+    if bytes > 256 << 20 { Err(ClipError::TooLarge(max_mb)) } else { Ok(()) }
 }
 
 #[cfg(any(target_os = "macos", windows, test))]
@@ -181,10 +188,15 @@ mod tests {
     #[test]
     fn size_is_checked_before_encoding() {
         // The pixel buffer is empty, so reaching the encoder would give another error.
-        for (width, height) in [(1024, 257), (usize::MAX, 2), (usize::MAX / 2, 2)] {
+        for (width, height) in [(1 << 13, (1 << 13) + 1), (usize::MAX, 2), (usize::MAX / 2, 2)] {
             assert!(matches!(encode(width, height, &[], 1), Err(ClipError::TooLarge(1))), "{width}x{height}");
         }
-        assert!(encode(1024, 256, &vec![0; 1 << 20], 1).is_ok());
+    }
+
+    #[test]
+    fn a_large_bitmap_may_become_a_small_png() {
+        let rgba = vec![0; 1024 * 1024 * 4];
+        assert!(encode(1024, 1024, &rgba, 1).is_ok());
     }
 
     #[test]
