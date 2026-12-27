@@ -18,6 +18,7 @@ use super::{Wizard, summary::Section};
 
 pub use limits::for_this_machine;
 pub use routing::first_run as routing_first_run;
+pub use settings::container_first_run;
 
 pub fn edit(section: Section, cfg: &mut Config, wiz: &mut Wizard) -> anyhow::Result<bool> {
     match section {

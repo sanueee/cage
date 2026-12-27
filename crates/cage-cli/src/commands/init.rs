@@ -13,13 +13,18 @@ use crate::{
     App, InitArgs, preflight, ui,
     wizard::{
         self, Wizard, prompt,
-        sections::{self, for_this_machine, routing_first_run},
+        sections::{self, container_first_run, for_this_machine, routing_first_run},
         summary::{Section, brief, overview},
         text::wrap,
     },
 };
 
-const STEPS: [(Section, &str); 6] = [
+const STEPS: [(Section, &str); 7] = [
+    // Comes first: the paths of the folders start with the home folder of the user.
+    (
+        Section::Container,
+        "The user name and the host name inside the container. Every prompt there starts with them: user@host.",
+    ),
     (
         Section::Folders,
         "The container sees only the folders of this computer that you mount here. It has no access to anything else.",
@@ -90,6 +95,7 @@ fn run_step(n: usize, first_run: bool, cfg: &mut Config, wiz: &mut Wizard) -> an
     }
     ui::step(n + 1, PAGES, section.title(), &wrap(about, prompt::width()));
     let done = match section {
+        Section::Container if first_run => container_first_run(cfg)?,
         Section::Routing if first_run => routing_first_run(cfg)?,
         _ => sections::edit(section, cfg, wiz)?,
     };

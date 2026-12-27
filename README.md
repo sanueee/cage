@@ -81,7 +81,7 @@ cage init     # answer the questions of the wizard
 cage start    # pick a proxy, confirm, work
 ```
 
-At the end the wizard offers to build the image. The first build downloads packages and takes several minutes, after that the image is reused.
+The wizard first asks for the user name and the host name inside the container, `dev` and `cage` by default: `whoami` and `hostname` print them. At the end it offers to build the image. The first build downloads packages and takes several minutes, after that the image is reused.
 
 On start `cage` checks the last proxy, shows the external IP and warns you if it has changed. Every start has to be confirmed with the `y` key. Enter starts nothing, so a session cannot begin by accident.
 
@@ -148,6 +148,7 @@ version = 1
 
 [container]
 user = "dev"                 # not root, the home folder is /home/dev
+hostname = "cage"            # follows @ in the prompt: dev@cage
 workdir = "/home/dev/work"
 shell = "bash"
 

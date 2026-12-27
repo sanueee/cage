@@ -1,5 +1,5 @@
-//! Sections that only `configure` shows: container, network, clipboard,
-//! security and git.
+//! Container, network, clipboard, security and git. A new profile asks only for
+//! the two names of the container, the rest is in `configure`.
 
 use cage_core::{Config, config::Isolation};
 
@@ -24,6 +24,7 @@ fn field_menu<T: Clone>(question: &str, fields: &[(T, &str, String)]) -> anyhow:
 #[derive(Clone, Copy)]
 enum ContainerField {
     User,
+    Hostname,
     Shell,
     Workdir,
 }
@@ -33,22 +34,19 @@ pub fn container(cfg: &mut Config) -> anyhow::Result<()> {
         "Container:",
         &[
             (ContainerField::User, "User", cfg.container.user.clone()),
+            (ContainerField::Hostname, "Host name", cfg.container.hostname.clone()),
             (ContainerField::Shell, "Shell", cfg.container.shell.clone()),
             (ContainerField::Workdir, "Starting folder", cfg.container.effective_workdir()),
         ],
     )? {
         match field {
             ContainerField::User => {
-                let check = |s: &str| check_draft(cfg, "container.user", |c| c.container.user = s.into());
-                let help = "An ordinary Linux user without root privileges. Its folder: /home/<name>";
-                let Some(user) = prompt::text("User name:", &cfg.container.user, help, check)? else {
-                    continue;
-                };
-                if user != cfg.container.user {
-                    rename_user(cfg, &user);
+                let old = cfg.container.home();
+                if ask_user(cfg)? && cfg.container.home() != old {
                     ui::note(format!("the folder paths in the container moved to {}", cfg.container.home()));
                 }
             }
+            ContainerField::Hostname => drop(ask_hostname(cfg)?),
             ContainerField::Shell => {
                 let check = |s: &str| check_draft(cfg, "container.shell", |c| c.container.shell = s.into());
                 let help = "bash is always there; add another shell as an apt package in the Tools section";
@@ -66,6 +64,35 @@ pub fn container(cfg: &mut Config) -> anyhow::Result<()> {
         }
     }
     Ok(())
+}
+
+/// The names every prompt in the container starts with. Esc on the second
+/// question returns to the first.
+pub fn container_first_run(cfg: &mut Config) -> anyhow::Result<bool> {
+    while ask_user(cfg)? {
+        if ask_hostname(cfg)? {
+            return Ok(true);
+        }
+    }
+    Ok(false)
+}
+
+/// `false` means Esc, here and in [`ask_hostname`].
+fn ask_user(cfg: &mut Config) -> anyhow::Result<bool> {
+    let check = |s: &str| check_draft(cfg, "container.user", |c| c.container.user = s.into());
+    let help = "The command whoami prints it. No root rights, the home folder is /home/<name>";
+    let Some(user) = prompt::text("User name:", &cfg.container.user, help, check)? else { return Ok(false) };
+    rename_user(cfg, &user);
+    Ok(true)
+}
+
+fn ask_hostname(cfg: &mut Config) -> anyhow::Result<bool> {
+    let check = |s: &str| check_draft(cfg, "container.hostname", |c| c.container.hostname = s.into());
+    let help =
+        format!("Follows @ in the prompt, for example {}@cage. The command hostname prints it", cfg.container.user);
+    let Some(name) = prompt::text("Host name:", &cfg.container.hostname, &help, check)? else { return Ok(false) };
+    cfg.container.hostname = name;
+    Ok(true)
 }
 
 #[derive(Clone, Copy)]
