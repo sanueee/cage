@@ -190,7 +190,7 @@ liveness_url = "https://www.gstatic.com/generate_204"
 source = "keychain:proxies-default"   # или file:ПУТЬ, env:ИМЯ, none
 
 [reputation]
-provider = "proxycheck.io"   # или ipapi.is, ipqualityscore (нужен ключ), none
+provider = "proxycheck.io"   # или cleanip.io, ipqualityscore (обоим нужен ключ), ipapi.is, none
 api_key = "none"
 
 [clipboard]
@@ -247,6 +247,10 @@ host:1080
 ```
 
 В URL-форме спецсимволы в логине и пароле кодируются процентами (`@` это `%40`).
+
+### Проверка IP
+
+Если в `[reputation]` выбран сервис, `cage start` до подтверждения запуска показывает всё, что сервис знает о внешнем IP: место, сеть, её тип, риски и оценку от A до F. `cleanip.io` ещё оценивает чистоту адреса от 0 до 100. Ему нужен API-ключ, его спросит `cage configure`. На бесплатном тарифе можно проверить 20 разных адресов в день, а из рисков видны только три: прокси, VPN и Tor.
 
 ### Инструменты и агенты
 
