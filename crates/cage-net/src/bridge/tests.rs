@@ -277,3 +277,160 @@ async fn dropping_the_handle_stops_the_bridge() {
     assert!(!matches!(timeout(LIMIT, s.read(&mut [0; 1])).await.unwrap(), Ok(n) if n > 0));
     while timeout(LIMIT, h.events.recv()).await.unwrap().is_some() {}
 }
+
+async fn counting(ip: &str) -> (u16, Arc<AtomicUsize>) {
+    let hits = Arc::new(AtomicUsize::new(0));
+    let seen = hits.clone();
+    let port = server(ip, move |s| {
+        seen.fetch_add(1, SeqCst);
+        echo(s)
+    })
+    .await;
+    (port, hits)
+}
+
+#[tokio::test]
+async fn wrong_token_gets_no_answer_and_one_record() {
+    let mut h = direct_to(&["127.0.0.1"]).start().await;
+    h.token = GateToken::random();
+    for _ in 0..3 {
+        let mut s = h.client().await;
+        let _ = s.write_all(b"CONNECT a.test:443 HTTP/1.1\r\n\r\n").await;
+        assert!(!matches!(timeout(LIMIT, s.read(&mut [0; 1])).await.unwrap(), Ok(n) if n > 0));
+    }
+    let e = h.event().await;
+    assert_eq!((e.kind, e.target.as_str(), e.reason.as_deref()), (Kind::Fail, "", Some("неверный токен сессии")));
+    h.bridge.shutdown().await;
+    assert_eq!(h.events.recv().await, None, "repeated refusals are not logged one by one");
+}
+
+#[tokio::test]
+async fn failed_proxy_never_becomes_a_direct_connection() {
+    let (origin, hits) = counting("127.0.0.1").await;
+    let closed = TcpListener::bind("127.0.0.1:0").await.unwrap().local_addr().unwrap();
+    let (refusing, _asked) = socks(None, 4).await;
+    for (proxy, why) in [
+        (Some(format!("socks5://bob:hunter2@{closed}")), "нет соединения с прокси: соединение отклонено"),
+        (Some(refusing), "прокси отказал: хост недоступен или имя не найдено"),
+        (None, "прокси не настроен"),
+    ] {
+        // Were there a fallback, this direct route would reach the origin.
+        let mut h = Setup { default: Route::Proxy, proxy, ..direct_to(&["127.0.0.1"]) }.start().await;
+        for request in ["CONNECT a.test:PORT HTTP/1.1\r\n\r\n", "GET http://a.test:PORT/ HTTP/1.1\r\nHost: a\r\n\r\n"] {
+            let (_, answer) = h.ask(&request.replace("PORT", &origin.to_string())).await;
+            assert!(answer.starts_with("HTTP/1.1 502"), "{answer}");
+            assert!(answer.ends_with(&format!("cage: a.test:{origin}: {why}\n")), "{answer}");
+            let end = h.story().await;
+            assert_eq!((end.kind, end.route, end.reason.as_deref()), (Kind::Fail, Some(Route::Proxy), Some(why)));
+            let shown = format!("{answer}{}", serde_json::to_string(&end).unwrap());
+            for secret in ["bob", "hunter2", &closed.to_string()] {
+                assert!(!shown.contains(secret), "{shown}");
+            }
+        }
+    }
+    assert_eq!(hits.load(SeqCst), 0);
+}
+
+#[tokio::test]
+async fn private_destinations_are_refused() {
+    let (port, hits) = counting("127.0.0.1").await;
+    // The production filter; only the name lookup is replaced where needed.
+    let intranet = direct_with(|_| Ok(vec!["10.0.0.1".parse().unwrap(), "127.0.0.1".parse().unwrap()])).direct.resolve;
+    let real = Setup { direct: Direct::new(), ..direct_to(&[]) }.start().await;
+    let named = Setup { direct: Direct { resolve: intranet, ..Direct::new() }, ..direct_to(&[]) }.start().await;
+    for (mut h, hosts) in [
+        (real, &["127.0.0.1", "localhost", "169.254.169.254", "[::1]", "[::ffff:127.0.0.1]", "0x7f.1"][..]),
+        (named, &["intranet.test"][..]),
+    ] {
+        for host in hosts {
+            for request in [
+                format!("CONNECT {host}:{port} HTTP/1.1\r\n\r\n"),
+                format!("GET http://{host}:{port}/ HTTP/1.1\r\nHost: public.test\r\n\r\n"),
+            ] {
+                let (_, answer) = h.ask(&request).await;
+                assert!(answer.starts_with("HTTP/1.1 403"), "{host}: {answer}");
+                let end = h.story().await;
+                assert_eq!(end.kind, Kind::Fail);
+                assert!(end.reason.as_deref().unwrap().contains("заблокирован SSRF-фильтром"), "{end:?}");
+            }
+        }
+    }
+    assert_eq!(hits.load(SeqCst), 0);
+}
+
+#[tokio::test]
+async fn connects_to_the_address_that_was_checked() {
+    let (port, hits) = counting("127.0.0.1").await;
+    let lookups = Arc::new(AtomicUsize::new(0));
+    let count = lookups.clone();
+    // A rebinding server: a good address first, another one ever after.
+    let answers = move |_| {
+        let first = count.fetch_add(1, SeqCst) == 0;
+        Ok(vec![if first { "127.0.0.1" } else { "127.0.0.2" }.parse().unwrap()])
+    };
+    let h = direct_with(answers).start().await;
+    let (_s, answer) = h.ask(&format!("CONNECT a.test:{port} HTTP/1.1\r\n\r\n")).await;
+    assert!(answer.starts_with("HTTP/1.1 200"), "{answer}");
+    assert_eq!((lookups.load(SeqCst), hits.load(SeqCst)), (1, 1));
+}
+
+#[tokio::test]
+async fn falls_back_to_the_next_address() {
+    let (port, hits) = counting("::1").await;
+    let h = direct_to(&["127.0.0.1", "::1"]).start().await;
+    let (_s, answer) = h.ask(&format!("CONNECT a.test:{port} HTTP/1.1\r\n\r\n")).await;
+    assert!(answer.starts_with("HTTP/1.1 200"), "{answer}");
+    assert_eq!(hits.load(SeqCst), 1);
+}
+
+#[tokio::test]
+async fn failures_are_told_apart() {
+    let closed = TcpListener::bind("127.0.0.1:0").await.unwrap().local_addr().unwrap().port();
+    let connect = format!("CONNECT a.test:{closed} HTTP/1.1\r\n\r\n");
+    for (setup, status, why) in [
+        (direct_to(&["127.0.0.1"]), 502, "соединение отклонено"),
+        (
+            Setup { direct: Direct { filter: |_| Err(None), ..direct_to(&[]).direct }, ..direct_to(&[]) },
+            502,
+            "имя не найдено",
+        ),
+        (direct_with(|_| Err(io::Error::other("no such host"))), 502, "имя не найдено (no such host)"),
+    ] {
+        let mut h = setup.start().await;
+        let (_, answer) = h.ask(&connect).await;
+        assert!(answer.starts_with(&format!("HTTP/1.1 {status}")), "{answer}");
+        assert_eq!(h.story().await.reason.as_deref(), Some(why));
+    }
+}
+
+#[tokio::test]
+async fn silence_ends_with_504() {
+    let silent = server("127.0.0.1", |s| async move {
+        std::future::pending::<()>().await;
+        drop(s);
+    })
+    .await;
+    let mut stuck = direct_to(&[]);
+    stuck.direct.resolve = Box::new(|_| Box::pin(std::future::pending()));
+    for (setup, why) in [
+        (stuck, "сервер не ответил за 0.05 с"),
+        (proxied(format!("127.0.0.1:{silent}")), "прокси не ответил за 0.05 с"),
+    ] {
+        let mut h = Setup { connect_timeout: Duration::from_millis(50), ..setup }.start().await;
+        let (_, answer) = h.ask("CONNECT a.test:443 HTTP/1.1\r\n\r\n").await;
+        assert!(answer.starts_with("HTTP/1.1 504"), "{answer}");
+        assert_eq!(h.story().await.reason.as_deref(), Some(why));
+    }
+}
+
+#[tokio::test]
+async fn a_panic_stays_inside_its_connection() {
+    let port = server("127.0.0.1", echo).await;
+    let resolve = |name| if name == "bad.test" { panic!("expected by the test") } else { Ok(vec![LOCAL]) };
+    let mut h = direct_with(resolve).start().await;
+    let mut s = h.client().await;
+    s.write_all(b"CONNECT bad.test:1 HTTP/1.1\r\n\r\n").await.unwrap();
+    assert_eq!(h.story().await.kind, Kind::Fail);
+    let (_s, answer) = h.ask(&format!("CONNECT a.test:{port} HTTP/1.1\r\n\r\n")).await;
+    assert!(answer.starts_with("HTTP/1.1 200"), "{answer}");
+}
