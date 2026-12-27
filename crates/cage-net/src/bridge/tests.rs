@@ -14,6 +14,8 @@ use tokio::{
 
 use super::*;
 
+mod plain;
+
 const LOCAL: IpAddr = IpAddr::V4(Ipv4Addr::LOCALHOST);
 const LIMIT: Duration = Duration::from_secs(5);
 
