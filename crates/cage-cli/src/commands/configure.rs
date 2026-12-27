@@ -28,7 +28,7 @@ pub async fn run(app: &App) -> anyhow::Result<ExitCode> {
             ui::note("изменений нет");
             Ok(ExitCode::SUCCESS)
         }
-        Ok(Outcome::Saved(new)) if needs_rebuild(&old, &new) => {
+        Ok(Outcome::Saved(new)) if needs_rebuild(&app.profile, &old, &new) => {
             wizard::offer_build(app, "Изменился состав образа, его нужно пересобрать.").await
         }
         Ok(Outcome::Saved(_)) => Ok(ExitCode::SUCCESS),

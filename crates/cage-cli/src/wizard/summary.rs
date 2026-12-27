@@ -2,9 +2,10 @@
 //! changes. All of it is derived from one description of every section.
 
 use cage_core::{
-    Config, Route, SecretRef,
+    Config, ProfileName, Route, SecretRef,
     config::{AgentMode, Isolation, MountMode, Provider},
 };
+use cage_docker::HostIds;
 
 use super::{paths::tidy_host, text::plural};
 
@@ -360,13 +361,12 @@ pub fn overview(c: &Config, sections: &[Section]) -> Vec<(String, String)> {
     out
 }
 
-/// These values are baked into the image.
-pub fn needs_rebuild(old: &Config, new: &Config) -> bool {
-    old.environment != new.environment
-        || old.agents != new.agents
-        || old.git != new.git
-        || old.clipboard.enabled != new.clipboard.enabled
-        || old.container.user != new.container.user
+/// The generator decides which values are baked into the image. A profile it
+/// refuses says nothing about the image, so the user is asked to rebuild.
+pub fn needs_rebuild(profile: &ProfileName, old: &Config, new: &Config) -> bool {
+    let hash = |cfg| cage_docker::render(profile, cfg, HostIds::default()).ok().map(|a| a.image_hash);
+    let new = hash(new);
+    new.is_none() || hash(old) != new
 }
 
 /// What the user is about to save: one entry per changed value.
@@ -407,7 +407,6 @@ mod tests {
     #[test]
     fn unchanged_profile_has_no_changes() {
         assert!(changes(&Config::default(), &Config::default()).is_empty());
-        assert!(!needs_rebuild(&Config::default(), &Config::default()));
     }
 
     #[test]
@@ -430,7 +429,6 @@ mod tests {
                 "Образ|переменные: нет -> KEY",
             ]
         );
-        assert!(needs_rebuild(&old, &new));
 
         let before = new.clone();
         new.environment.env.insert("KEY".into(), "other".into());
@@ -451,14 +449,19 @@ mod tests {
 
     #[test]
     fn only_baked_in_values_need_a_rebuild() {
-        let old = Config::default();
+        let profile = ProfileName::default();
+        let mut old = Config::default();
+        // The generator refuses a profile that needs a proxy and names none.
+        old.routing.default = Route::Direct;
         let mut new = old.clone();
+        assert!(!needs_rebuild(&profile, &old, &new));
         new.resources.cpus = 1.0;
         new.clipboard.max_mb = 1;
         new.container.shell = "zsh".into();
-        assert!(!needs_rebuild(&old, &new));
+        new.environment.env.insert("KEY".into(), "value".into());
+        assert!(!needs_rebuild(&profile, &old, &new));
         new.agents.push(Agent { command: "x".into(), mode: AgentMode::Block, alias: None });
-        assert!(needs_rebuild(&old, &new));
+        assert!(needs_rebuild(&profile, &old, &new));
     }
 
     #[test]
