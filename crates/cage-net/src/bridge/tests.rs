@@ -354,7 +354,7 @@ async fn wrong_token_gets_no_answer_and_one_record() {
         assert!(!matches!(timeout(LIMIT, s.read(&mut [0; 1])).await.unwrap(), Ok(n) if n > 0));
     }
     let e = h.event().await;
-    assert_eq!((e.kind, e.target.as_str(), e.reason.as_deref()), (Kind::Fail, "", Some("неверный токен сессии")));
+    assert_eq!((e.kind, e.target.as_str(), e.reason.as_deref()), (Kind::Fail, "", Some("invalid session token")));
     h.bridge.shutdown().await;
     assert_eq!(h.events.recv().await, None, "repeated refusals are not logged one by one");
 }
@@ -366,9 +366,9 @@ async fn failed_proxy_never_becomes_a_direct_connection() {
     let closed = held.addr;
     let (refusing, _asked) = socks(None, 4).await;
     for (proxy, why) in [
-        (Some(format!("socks5://bob:hunter2@{closed}")), "нет соединения с прокси: соединение отклонено"),
-        (Some(refusing), "прокси отказал: хост недоступен или имя не найдено"),
-        (None, "прокси не настроен"),
+        (Some(format!("socks5://bob:hunter2@{closed}")), "no connection to the proxy: connection refused"),
+        (Some(refusing), "proxy refused: host unreachable or name not found"),
+        (None, "proxy is not configured"),
     ] {
         // Were there a fallback, this direct route would reach the origin.
         let mut h = Setup { default: Route::Proxy, proxy, ..direct_to(&["127.0.0.1"]) }.start().await;
@@ -407,7 +407,7 @@ async fn private_destinations_are_refused() {
                 assert!(answer.starts_with("HTTP/1.1 403"), "{host}: {answer}");
                 let end = h.story().await;
                 assert_eq!(end.kind, Kind::Fail);
-                assert!(end.reason.as_deref().unwrap().contains("заблокирован SSRF-фильтром"), "{end:?}");
+                assert!(end.reason.as_deref().unwrap().contains("is blocked by the SSRF filter"), "{end:?}");
             }
         }
     }
@@ -452,13 +452,13 @@ async fn failures_are_told_apart() {
     let closed = held.addr.port();
     let connect = format!("CONNECT a.test:{closed} HTTP/1.1\r\n\r\n");
     for (setup, status, why) in [
-        (direct_to(&["127.0.0.1"]), 502, "соединение отклонено"),
+        (direct_to(&["127.0.0.1"]), 502, "connection refused"),
         (
             Setup { direct: Direct { filter: |_| Err(None), ..direct_to(&[]).direct }, ..direct_to(&[]) },
             502,
-            "имя не найдено",
+            "name not found",
         ),
-        (direct_with(|_| Err(io::Error::other("no such host"))), 502, "имя не найдено (no such host)"),
+        (direct_with(|_| Err(io::Error::other("no such host"))), 502, "name not found (no such host)"),
     ] {
         let mut h = setup.start().await;
         let (_, answer) = h.ask(&connect).await;
@@ -477,8 +477,8 @@ async fn silence_ends_with_504() {
     let mut stuck = direct_to(&[]);
     stuck.direct.resolve = Box::new(|_| Box::pin(std::future::pending()));
     for (setup, why) in [
-        (stuck, "сервер не ответил за 0.05 с"),
-        (proxied(format!("127.0.0.1:{silent}")), "прокси не ответил за 0.05 с"),
+        (stuck, "server did not answer within 0.05 s"),
+        (proxied(format!("127.0.0.1:{silent}")), "proxy did not answer within 0.05 s"),
     ] {
         let mut h = Setup { connect_timeout: Duration::from_millis(50), ..setup }.start().await;
         let (_, answer) = h.ask("CONNECT a.test:443 HTTP/1.1\r\n\r\n").await;

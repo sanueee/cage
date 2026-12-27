@@ -17,13 +17,13 @@ use crate::{
 
 #[derive(Debug, thiserror::Error)]
 pub enum StoreError {
-    #[error("профиль не найден: {0}")]
+    #[error("profile not found: {0}")]
     NotFound(PathBuf),
     #[error("{path}: {source}")]
     Io { path: PathBuf, source: io::Error },
-    #[error("ошибка в {path}:\n{message}")]
+    #[error("error in {path}:\n{message}")]
     Parse { path: PathBuf, message: String },
-    #[error("{path}: версия конфига {found}, эта сборка cage понимает {CONFIG_VERSION}")]
+    #[error("{path}: config version is {found}, this build of cage understands {CONFIG_VERSION}")]
     Version { path: PathBuf, found: u32 },
 }
 
@@ -59,7 +59,7 @@ fn describe(text: &str, message: &str, span: Option<Range<usize>>) -> String {
     let before = &text.as_bytes()[..span.start.min(text.len())];
     let line = before.iter().filter(|b| **b == b'\n').count();
     let key = text.lines().nth(line).and_then(|l| l.split_once('=')).map(|(key, _)| format!(", {}", key.trim()));
-    format!("строка {}{}: {message}", line + 1, key.unwrap_or_default())
+    format!("line {}{}: {message}", line + 1, key.unwrap_or_default())
 }
 
 /// Atomic write; on Unix the file is readable by the owner only.
@@ -94,44 +94,47 @@ pub fn render_new(cfg: &Config) -> String {
             _ => {}
         }
     }
-    format!("# Профиль cage. Можно править руками или через `cage configure`.\n\n{doc}")
+    format!("# A cage profile. Edit it by hand or with `cage configure`.\n\n{doc}")
 }
 
 const SECTION_COMMENTS: &[(&str, &str)] = &[
-    ("container", "Пользователь без прав root, стартовая папка и оболочка."),
+    ("container", "The non-root user, the starting folder and the shell."),
     (
         "environment",
-        "Состав образа. Всё из этого раздела вшито в образ и переживает перезапуск.\n\
+        "What the image contains. Everything in this section is built into the image and survives a restart.\n\
          modules: git, gh, node, python, rust, go, chromium, pdf.\n\
-         После изменений нужен `cage build` (start предложит сам).",
+         After a change the image needs `cage build` (start offers it on its own).",
     ),
-    ("mounts", "Папки хоста, которые видит контейнер. Остальное ему недоступно.\nmode: ro (только чтение) или rw."),
-    ("volumes", "Том Docker для домашней папки: сессии, авторизация, кеши.\nПустое имя: cage-<профиль>-home."),
+    (
+        "mounts",
+        "Host folders that the container can see. It has no access to anything else.\nmode: ro (read-only) or rw.",
+    ),
+    ("volumes", "Docker volume for the home folder: sessions, logins, caches.\nEmpty name: cage-<profile>-home."),
     (
         "routing",
-        "Маршруты. default: proxy или direct. Точное правило сильнее маски, длинная маска сильнее короткой.\n\
-         *.example.com не включает сам example.com.",
+        "Routes. default: proxy or direct. An exact rule beats a mask, a longer mask beats a shorter one.\n\
+         *.example.com does not include example.com itself.",
     ),
     (
         "network",
-        "isolation = \"strict\": у контейнера нет выхода наружу мимо моста.\n\
-         isolation = \"soft\": программы, игнорирующие HTTP_PROXY, пойдут мимо моста.\n\
-         Порт 0: свободный порт выбирается на каждый запуск.",
+        "isolation = \"strict\": the container has no way out except through the bridge.\n\
+         isolation = \"soft\": programs that ignore HTTP_PROXY bypass the bridge.\n\
+         Port 0: a free port is picked for every session.",
     ),
     (
         "proxy",
-        "Источник списка SOCKS5: none, keychain:ИМЯ, env:ПЕРЕМЕННАЯ, file:ПУТЬ.\n\
-         Сам список остаётся на хосте.",
+        "Where the SOCKS5 list comes from: none, keychain:NAME, env:VARIABLE, file:PATH.\n\
+         The list itself stays on the host.",
     ),
-    ("reputation", "Проверка чистоты IP. provider: none, ipapi.is, proxycheck.io, ipqualityscore."),
-    ("clipboard", "Мост буфера обмена: только изображения и только чтение."),
-    ("security", "Ограничения контейнера. Ослабляй, только если понимаешь последствия."),
-    ("resources", "Лимиты. Размеры: 512m, 4g."),
-    ("git", "per_repo_tokens: отдельный fine-grained PAT на каждый репозиторий."),
+    ("reputation", "IP reputation check. provider: none, ipapi.is, proxycheck.io, ipqualityscore."),
+    ("clipboard", "Clipboard bridge: images only, read-only."),
+    ("security", "Container restrictions. Loosen them only if you understand the consequences."),
+    ("resources", "Limits. Sizes: 512m, 4g."),
+    ("git", "per_repo_tokens: a separate fine-grained PAT for every repository."),
     (
         "agents",
-        "Команды, которые запускаются только после проверки сети.\n\
-         mode = \"wrap\": проверка выполняется сама. mode = \"block\": нужен run-agent или alias.",
+        "Commands that run only after the network check.\n\
+         mode = \"wrap\": the check runs on its own. mode = \"block\": run-agent or the alias is needed.",
     ),
 ];
 
@@ -255,7 +258,7 @@ mod tests {
         for cfg in [Config::default(), sample()] {
             let text = render_new(&cfg);
             assert_eq!(toml::from_str::<Config>(&text).unwrap(), cfg, "{text}");
-            assert!(text.contains("\n# Маршруты."), "{text}");
+            assert!(text.contains("\n# Routes."), "{text}");
         }
     }
 
@@ -269,10 +272,10 @@ mod tests {
         let dir = tempfile::tempdir().unwrap();
         let path = dir.path().join("p.toml");
         for (line, place) in [
-            ("api_key = \"hunter2\"", "строка 3, api_key: "),
-            ("api_kye = \"hunter2\"", "строка 3, api_kye: "),
-            ("api_key = \"hunter2", "строка 3, api_key: "),
-            ("hunter2", "строка 3: "),
+            ("api_key = \"hunter2\"", "line 3, api_key: "),
+            ("api_kye = \"hunter2\"", "line 3, api_kye: "),
+            ("api_key = \"hunter2", "line 3, api_key: "),
+            ("hunter2", "line 3: "),
         ] {
             fs::write(&path, format!("version = 1\n[reputation]\n{line}\n")).unwrap();
             let text = load(&path).unwrap_err().to_string();

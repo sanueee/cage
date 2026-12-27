@@ -45,19 +45,19 @@ pub enum SecretRef {
 
 #[derive(Debug, thiserror::Error)]
 pub enum SecretError {
-    #[error("неизвестный источник секрета: нужен none, keychain:ИМЯ, env:ПЕРЕМЕННАЯ или file:ПУТЬ")]
+    #[error("unknown secret source: use none, keychain:NAME, env:VARIABLE or file:PATH")]
     BadRef,
-    #[error("переменная окружения {0} не задана")]
+    #[error("environment variable {0} is not set")]
     EnvMissing(String),
-    #[error("не удалось прочитать {path}: {source}")]
+    #[error("failed to read {path}: {source}")]
     File { path: PathBuf, source: std::io::Error },
-    #[error("в системном хранилище нет записи `{0}`")]
+    #[error("the system password store has no entry `{0}`")]
     KeychainMissing(String),
-    #[error("системное хранилище паролей: {0}")]
+    #[error("system password store: {0}")]
     Keychain(String),
-    #[error("секрет не помещается в Windows Credential Manager (лимит 2560 байт), используй источник file:")]
+    #[error("the secret does not fit into Windows Credential Manager (limit 2560 bytes), use a file: source")]
     KeychainTooLong,
-    #[error("на этой ОС системное хранилище не поддерживается, используй источник file: или env:")]
+    #[error("the system password store is not supported on this OS, use a file: or env: source")]
     KeychainUnsupported,
 }
 
@@ -158,7 +158,7 @@ mod keychain {
             keyring::Error::NoEntry => SecretError::KeychainMissing(name.into()),
             keyring::Error::TooLong(..) => SecretError::KeychainTooLong,
             // `BadEncoding` carries the raw bytes, so only the kind is shown.
-            keyring::Error::BadEncoding(_) => SecretError::Keychain("запись повреждена".into()),
+            keyring::Error::BadEncoding(_) => SecretError::Keychain("the entry is corrupted".into()),
             other => SecretError::Keychain(other.to_string()),
         }
     }

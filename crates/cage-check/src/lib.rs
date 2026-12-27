@@ -34,11 +34,11 @@ pub enum CheckError {
     Tls(String),
     #[error("HTTP: {0}")]
     Http(String),
-    #[error("неожиданный ответ: HTTP {0}")]
+    #[error("unexpected response: HTTP {0}")]
     Status(u16),
-    #[error("ответ не удалось разобрать: {0}")]
+    #[error("failed to parse the response: {0}")]
     Body(String),
-    #[error("нет ответа за {} с", .0.as_secs_f32())]
+    #[error("no response within {} s", .0.as_secs_f32())]
     Timeout(Duration),
 }
 

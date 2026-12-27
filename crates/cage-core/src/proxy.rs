@@ -33,17 +33,17 @@ pub struct ProxyEndpoint {
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq, thiserror::Error)]
 pub enum ProxyError {
-    #[error("поддерживается только SOCKS5 (схемы socks5:// и socks5h://)")]
+    #[error("only SOCKS5 is supported (the socks5:// and socks5h:// schemes)")]
     Scheme,
-    #[error("адрес прокси: {0}")]
+    #[error("proxy address: {0}")]
     Address(#[from] TargetError),
-    #[error("неполные учётные данные: нужны и логин, и пароль")]
+    #[error("incomplete credentials: both a username and a password are needed")]
     Credentials,
-    #[error("логин и пароль SOCKS5 не могут быть длиннее 255 байт")]
+    #[error("a SOCKS5 username or password cannot be longer than 255 bytes")]
     CredentialsTooLong,
-    #[error("некорректная percent-последовательность в логине или пароле")]
+    #[error("invalid percent sequence in the username or password")]
     PercentEncoding,
-    #[error("не распознан формат строки")]
+    #[error("line format not recognized")]
     Format,
 }
 

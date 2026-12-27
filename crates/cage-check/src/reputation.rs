@@ -81,17 +81,17 @@ impl Service {
     fn request(self, base: &str, key: Option<&str>, ip: IpAddr) -> Result<(Url, HeaderMap), CheckError> {
         let fail = |why: &str| CheckError::Http(format!("{}: {why}", self.name()));
         if key.is_some_and(|k| !k.bytes().all(|b| b.is_ascii_graphic())) {
-            return Err(fail("в API-ключе есть недопустимые символы"));
+            return Err(fail("the API key contains characters that are not allowed"));
         }
         let path = match self {
             Self::IpapiIs => format!("/?q={ip}"),
             Self::ProxycheckIo => format!("/v3/{ip}"),
             Self::IpQualityScore => format!("/api/json/ip?ip={ip}"),
         };
-        let mut url = Url::parse(&format!("{base}{path}")).map_err(|_| fail("некорректный адрес сервиса"))?;
+        let mut url = Url::parse(&format!("{base}{path}")).map_err(|_| fail("invalid service address"))?;
         let mut headers = HeaderMap::new();
         let mut secret_header = |name: HeaderName, value: String| -> Result<(), CheckError> {
-            let mut value = HeaderValue::try_from(value).map_err(|_| fail("API-ключ нельзя передать в заголовке"))?;
+            let mut value = HeaderValue::try_from(value).map_err(|_| fail("the API key cannot be sent in a header"))?;
             value.set_sensitive(true);
             headers.insert(name, value);
             Ok(())
@@ -99,7 +99,7 @@ impl Service {
         match (self, key) {
             (Self::IpapiIs, Some(key)) => secret_header(AUTHORIZATION, format!("Bearer {key}"))?,
             (Self::IpQualityScore, Some(key)) => secret_header(HeaderName::from_static("ipqs-key"), key.into())?,
-            (Self::IpQualityScore, None) => return Err(fail("нужен API-ключ, укажи его в reputation.api_key")),
+            (Self::IpQualityScore, None) => return Err(fail("an API key is needed, set it in reputation.api_key")),
             // The only place this provider accepts a key is the URL.
             (Self::ProxycheckIo, Some(key)) => {
                 url.query_pairs_mut().append_pair("key", key);
@@ -119,30 +119,30 @@ impl Service {
         };
         if refused || !status.is_success() {
             let reason = match status.as_u16() {
-                401 | 403 if key.is_some() => "доступ запрещён, проверь API-ключ".into(),
-                401 | 403 => "доступ запрещён, попробуй указать API-ключ".into(),
-                429 => "исчерпан лимит запросов".into(),
-                _ if status.is_success() => "запрос отклонён".into(),
-                code => format!("сервис ответил HTTP {code}"),
+                401 | 403 if key.is_some() => "access denied, check the API key".into(),
+                401 | 403 => "access denied, try setting an API key".into(),
+                429 => "request limit used up".into(),
+                _ if status.is_success() => "request rejected".into(),
+                code => format!("the service answered HTTP {code}"),
             };
             // The message may echo the key, so it is cut out before shortening.
             let said = clean(message.as_str().unwrap_or_default(), usize::MAX);
             let said = key.map_or(said.clone(), |key| said.replace(key, "***"));
             return Err(CheckError::Http(match clean(&said, 160) {
                 said if said.is_empty() => format!("{name}: {reason}"),
-                said => format!("{name}: {reason} (ответ сервиса: {said})"),
+                said => format!("{name}: {reason} (service response: {said})"),
             }));
         }
         let Some(object) = json.as_object() else {
             // Not quoted: the key could be in there in some escaped form.
-            return Err(CheckError::Body(format!("{name}: ответ не в формате JSON")));
+            return Err(CheckError::Body(format!("{name}: the response is not JSON")));
         };
         let report = match self {
             Self::IpapiIs => ipapi_is(&json, ip),
             // The entry is keyed by the address, but IPv6 has many spellings.
             Self::ProxycheckIo => match object.values().find(|v| v.is_object()) {
                 Some(entry) => proxycheck_io(entry, ip),
-                None => return Err(CheckError::Body(format!("{name}: в ответе нет данных об адресе"))),
+                None => return Err(CheckError::Body(format!("{name}: the response has no data about the address"))),
             },
             Self::IpQualityScore => ip_quality_score(&json, ip),
         };
@@ -464,20 +464,20 @@ mod tests {
         let body = r#"{"error": "Invalid API key", "error_code": "ERR_FORBIDDEN_INVALID_API_KEY"}"#;
         assert_eq!(
             fail(Service::IpapiIs, 403, body),
-            "ipapi.is: доступ запрещён, проверь API-ключ (ответ сервиса: Invalid API key)"
+            "ipapi.is: access denied, check the API key (service response: Invalid API key)"
         );
         let body = r#"{"status": "denied", "message": "1,000 Free queries exhausted."}"#;
         assert_eq!(
             fail(Service::ProxycheckIo, 429, body),
-            "proxycheck.io: исчерпан лимит запросов (ответ сервиса: 1,000 Free queries exhausted.)"
+            "proxycheck.io: request limit used up (service response: 1,000 Free queries exhausted.)"
         );
         // IPQualityScore reports errors with status 200.
         let body = r#"{"success": false, "message": "You have insufficient credits to make this query."}"#;
         assert_eq!(
             fail(Service::IpQualityScore, 200, body),
-            "ipqualityscore: запрос отклонён (ответ сервиса: You have insufficient credits to make this query.)"
+            "ipqualityscore: request rejected (service response: You have insufficient credits to make this query.)"
         );
-        assert_eq!(fail(Service::IpapiIs, 502, "<html>"), "ipapi.is: сервис ответил HTTP 502");
+        assert_eq!(fail(Service::IpapiIs, 502, "<html>"), "ipapi.is: the service answered HTTP 502");
         for service in ALL {
             assert!(matches!(read(service, 200, "[1]"), Err(CheckError::Body(_))));
         }
@@ -543,7 +543,7 @@ mod tests {
         let blank = Secret::new(" \n");
         for key in [None, Some(&blank)] {
             let e = reputation(&proxy, Provider::IpQualityScore, key, ip(), LIMIT).await.unwrap_err();
-            assert!(matches!(e, CheckError::Http(text) if text.contains("нужен API-ключ")));
+            assert!(matches!(e, CheckError::Http(text) if text.contains("an API key is needed")));
         }
     }
 

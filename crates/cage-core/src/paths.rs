@@ -12,7 +12,9 @@ use std::{
 pub struct ProfileName(String);
 
 #[derive(Debug, Clone, PartialEq, Eq, thiserror::Error)]
-#[error("имя профиля: до 32 символов, строчные латинские буквы, цифры и дефис, первой идёт буква или цифра")]
+#[error(
+    "profile name: up to 32 characters, lowercase Latin letters, digits and hyphens, starting with a letter or a digit"
+)]
 pub struct BadProfileName;
 
 impl FromStr for ProfileName {

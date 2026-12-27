@@ -13,7 +13,7 @@ const KEEP: [[u8; 4]; 12] = [
 
 /// Copies the kept chunks byte for byte; nothing is decoded or encoded again.
 pub fn sanitize(png: &[u8]) -> Result<Vec<u8>, ClipError> {
-    strip(png).ok_or_else(|| ClipError::Unavailable("в нём повреждённый PNG".into()))
+    strip(png).ok_or_else(|| ClipError::Unavailable("it contains a corrupted PNG".into()))
 }
 
 fn strip(png: &[u8]) -> Option<Vec<u8>> {

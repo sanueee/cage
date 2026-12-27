@@ -90,7 +90,7 @@ where
     }
     let body = Limited::new(response.into_body(), MAX_BODY).collect().await.map_err(|e| {
         if e.is::<LengthLimitError>() {
-            return CheckError::Body(format!("ответ больше {} КБ", MAX_BODY / 1024));
+            return CheckError::Body(format!("the response is larger than {} KB", MAX_BODY / 1024));
         }
         match e.downcast::<hyper::Error>() {
             Ok(e) => http_error(*e),
@@ -101,7 +101,7 @@ where
 }
 
 fn target(url: &Url) -> Result<Target, CheckError> {
-    let bad = || CheckError::Http("нужен адрес http:// или https://".into());
+    let bad = || CheckError::Http("an http:// or https:// address is needed".into());
     if !matches!(url.scheme(), "http" | "https") {
         return Err(bad());
     }
@@ -117,7 +117,7 @@ fn request(url: &Url, headers: HeaderMap) -> Result<Request<Empty<Bytes>>, Check
         .header(header::CONNECTION, "close")
         .body(Empty::new())
         // The URL may carry an API key, so it is not quoted.
-        .map_err(|_| CheckError::Http("в адресе запроса есть недопустимые символы".into()))?;
+        .map_err(|_| CheckError::Http("the request address contains characters that are not allowed".into()))?;
     request.headers_mut().extend(headers);
     Ok(request)
 }
@@ -126,7 +126,7 @@ fn server_name(host: &Host) -> Result<ServerName<'static>, CheckError> {
     match host.ip() {
         Some(ip) => Ok(ip.into()),
         None => ServerName::try_from(host.to_string())
-            .map_err(|_| CheckError::Tls("имя сервера не подходит для сертификата".into())),
+            .map_err(|_| CheckError::Tls("the server name cannot be used for a certificate".into())),
     }
 }
 
@@ -154,9 +154,9 @@ fn tls_config() -> Arc<ClientConfig> {
 
 fn tls_error(e: io::Error) -> CheckError {
     let text = match e.get_ref().and_then(|inner| inner.downcast_ref::<rustls::Error>()) {
-        Some(rustls::Error::InvalidCertificate(why)) => format!("сертификат сервера не прошёл проверку ({why})"),
-        Some(why) => format!("не удалось договориться с сервером ({why})"),
-        None => format!("соединение оборвалось во время рукопожатия ({e})"),
+        Some(rustls::Error::InvalidCertificate(why)) => format!("the server certificate failed verification ({why})"),
+        Some(why) => format!("failed to negotiate with the server ({why})"),
+        None => format!("the connection broke during the handshake ({e})"),
     };
     // Certificate errors quote names chosen by the server.
     CheckError::Tls(clean(&text, 200))
@@ -164,10 +164,10 @@ fn tls_error(e: io::Error) -> CheckError {
 
 fn http_error(e: hyper::Error) -> CheckError {
     CheckError::Http(if e.is_parse() {
-        "ответ сервера не похож на HTTP".into()
+        "the server response does not look like HTTP".into()
     } else if e.is_incomplete_message() || e.is_canceled() || e.is_closed() {
-        "сервер закрыл соединение, не закончив ответ".into()
+        "the server closed the connection before finishing the response".into()
     } else {
-        clean(&format!("соединение оборвалось ({e})"), 200)
+        clean(&format!("the connection broke ({e})"), 200)
     })
 }

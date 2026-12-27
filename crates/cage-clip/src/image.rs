@@ -51,7 +51,7 @@ mod native {
     /// `generalPasteboard` panics where macOS provides none, for example in a
     /// session without a graphical login. `arboard` reports that as an error.
     fn pasteboard() -> Result<Retained<NSPasteboard>, ClipError> {
-        arboard::Clipboard::new().map_err(|_| unavailable("у этого сеанса macOS нет буфера обмена"))?;
+        arboard::Clipboard::new().map_err(|_| unavailable("this macOS session has no clipboard"))?;
         Ok(NSPasteboard::generalPasteboard())
     }
 }
@@ -75,11 +75,11 @@ mod native {
 
     pub fn read_png(max_mb: u32) -> Result<Option<Vec<u8>>, ClipError> {
         let png = png_format()?;
-        let open = Clipboard::new_attempts(OPEN_ATTEMPTS).map_err(|e| failure("его занимает другая программа", e))?;
+        let open = Clipboard::new_attempts(OPEN_ATTEMPTS).map_err(|e| failure("another program is using it", e))?;
         if is_format_avail(png) {
             check_size(size(png), max_mb)?;
             let mut out = Vec::new();
-            raw::get_vec(png, &mut out).map_err(|e| failure("не удалось прочитать PNG", e))?;
+            raw::get_vec(png, &mut out).map_err(|e| failure("failed to read the PNG", e))?;
             return Ok(Some(out));
         }
         // Windows derives this format from CF_DIB and CF_BITMAP on demand.
@@ -94,7 +94,9 @@ mod native {
 
     /// Programs publish PNG under this name; the call returns its number.
     fn png_format() -> Result<u32, ClipError> {
-        register_format("PNG").map(NonZeroU32::get).ok_or_else(|| unavailable("Windows не зарегистрировала формат PNG"))
+        register_format("PNG")
+            .map(NonZeroU32::get)
+            .ok_or_else(|| unavailable("Windows did not register the PNG format"))
     }
 
     fn size(format: u32) -> usize {
@@ -102,7 +104,7 @@ mod native {
     }
 
     fn failure(what: &str, error: ErrorCode) -> ClipError {
-        ClipError::Unavailable(format!("{what} (код ошибки Windows {})", error.raw_code()))
+        ClipError::Unavailable(format!("{what} (Windows error code {})", error.raw_code()))
     }
 }
 
@@ -126,8 +128,8 @@ fn convert(max_mb: u32) -> Result<Option<Vec<u8>>, ClipError> {
         Ok(image) => encode(image.width, image.height, &image.bytes, max_mb).map(Some),
         // The clipboard changed after the format check.
         Err(arboard::Error::ContentNotAvailable) => Ok(None),
-        Err(arboard::Error::ClipboardOccupied) => Err(unavailable("его занимает другая программа")),
-        Err(_) => Err(unavailable("не удалось разобрать формат изображения")),
+        Err(arboard::Error::ClipboardOccupied) => Err(unavailable("another program is using it")),
+        Err(_) => Err(unavailable("failed to read the image format")),
     }
 }
 
@@ -135,7 +137,7 @@ fn convert(max_mb: u32) -> Result<Option<Vec<u8>>, ClipError> {
 fn encode(width: usize, height: usize, rgba: &[u8], max_mb: u32) -> Result<Vec<u8>, ClipError> {
     let bytes = width.checked_mul(height).and_then(|n| n.checked_mul(4)).ok_or(ClipError::TooLarge(max_mb))?;
     check_bitmap(bytes, max_mb)?;
-    let png = try_encode(width, height, rgba).map_err(|_| unavailable("не удалось преобразовать изображение в PNG"))?;
+    let png = try_encode(width, height, rgba).map_err(|_| unavailable("failed to convert the image to PNG"))?;
     check_size(png.len(), max_mb)?;
     Ok(png)
 }

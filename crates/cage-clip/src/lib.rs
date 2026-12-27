@@ -13,11 +13,11 @@ pub use server::RunningClipServer;
 
 #[derive(Debug, thiserror::Error)]
 pub enum ClipError {
-    #[error("буфер обмена недоступен: {0}")]
+    #[error("clipboard is unavailable: {0}")]
     Unavailable(String),
-    #[error("изображение больше лимита ({0} МБ)")]
+    #[error("image is larger than the limit ({0} MB)")]
     TooLarge(u32),
-    #[error("на этой ОС буфер обмена не поддерживается")]
+    #[error("the clipboard is not supported on this OS")]
     Unsupported,
 }
 

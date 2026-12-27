@@ -14,33 +14,33 @@ use tokio::{
 
 #[derive(Debug, thiserror::Error)]
 pub enum SocksError {
-    #[error("прокси не ответил за {} с", .0.as_secs_f32())]
+    #[error("proxy did not answer within {} s", .0.as_secs_f32())]
     Timeout(Duration),
-    #[error("нет соединения с прокси: {0}")]
+    #[error("no connection to the proxy: {0}")]
     Connect(#[source] io::Error),
-    #[error("прокси оборвал соединение: {0}")]
+    #[error("proxy dropped the connection: {0}")]
     Io(#[from] io::Error),
-    #[error("сервер не похож на SOCKS5")]
+    #[error("the server does not look like SOCKS5")]
     NotSocks5,
-    #[error("прокси требует логин и пароль")]
+    #[error("proxy requires a username and password")]
     AuthRequired,
-    #[error("прокси не принял логин или пароль")]
+    #[error("proxy did not accept the username or password")]
     AuthRejected,
-    #[error("прокси отказал: {}", reply_text(*.0))]
+    #[error("proxy refused: {}", reply_text(*.0))]
     Refused(u8),
 }
 
 pub fn reply_text(code: u8) -> &'static str {
     match code {
-        0x01 => "внутренняя ошибка сервера",
-        0x02 => "запрещено правилами прокси",
-        0x03 => "сеть недоступна",
-        0x04 => "хост недоступен или имя не найдено",
-        0x05 => "соединение отклонено целевым сервером",
-        0x06 => "истёк TTL",
-        0x07 => "команда не поддерживается",
-        0x08 => "тип адреса не поддерживается",
-        _ => "неизвестный код ответа",
+        0x01 => "internal server error",
+        0x02 => "not allowed by the proxy rules",
+        0x03 => "network unreachable",
+        0x04 => "host unreachable or name not found",
+        0x05 => "connection refused by the target server",
+        0x06 => "TTL expired",
+        0x07 => "command not supported",
+        0x08 => "address type not supported",
+        _ => "unknown reply code",
     }
 }
 

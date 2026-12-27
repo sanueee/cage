@@ -19,13 +19,13 @@ pub enum Host {
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq, thiserror::Error)]
 pub enum TargetError {
-    #[error("пустое имя хоста")]
+    #[error("empty host name")]
     EmptyHost,
-    #[error("некорректное имя хоста")]
+    #[error("invalid host name")]
     InvalidHost,
-    #[error("не указан порт")]
+    #[error("no port given")]
     MissingPort,
-    #[error("некорректный порт (нужно число от 1 до 65535)")]
+    #[error("invalid port (a number from 1 to 65535 is needed)")]
     InvalidPort,
 }
 
