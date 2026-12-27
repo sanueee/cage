@@ -3,6 +3,7 @@
 
 use std::{
     fs, io,
+    ops::Range,
     path::{Path, PathBuf},
 };
 
@@ -31,8 +32,8 @@ pub fn load(path: &Path) -> Result<Config, StoreError> {
         io::ErrorKind::NotFound => StoreError::NotFound(path.into()),
         _ => StoreError::Io { path: path.into(), source },
     })?;
-    let cfg: Config =
-        toml::from_str(&text).map_err(|e| StoreError::Parse { path: path.into(), message: e.to_string() })?;
+    let cfg: Config = toml::from_str(&text)
+        .map_err(|e| StoreError::Parse { path: path.into(), message: describe(&text, e.message(), e.span()) })?;
     if cfg.version != CONFIG_VERSION {
         return Err(StoreError::Version { path: path.into(), found: cfg.version });
     }
@@ -41,11 +42,24 @@ pub fn load(path: &Path) -> Result<Config, StoreError> {
 
 pub fn save(path: &Path, cfg: &Config) -> Result<(), StoreError> {
     let text = match fs::read_to_string(path) {
-        Ok(old) => update(&old, cfg).map_err(|e| StoreError::Parse { path: path.into(), message: e.to_string() })?,
+        Ok(old) => update(&old, cfg)
+            .map_err(|e| StoreError::Parse { path: path.into(), message: describe(&old, e.message(), e.span()) })?,
         Err(e) if e.kind() == io::ErrorKind::NotFound => render_new(cfg),
         Err(source) => return Err(StoreError::Io { path: path.into(), source }),
     };
     write_private(path, text.as_bytes()).map_err(|source| StoreError::Io { path: path.into(), source })
+}
+
+/// The parser would quote the whole line, but its value may be an API key
+/// written into the config by mistake. The line number and the key are enough
+/// to find the place.
+fn describe(text: &str, message: &str, span: Option<Range<usize>>) -> String {
+    let message = message.trim();
+    let Some(span) = span else { return message.into() };
+    let before = &text.as_bytes()[..span.start.min(text.len())];
+    let line = before.iter().filter(|b| **b == b'\n').count();
+    let key = text.lines().nth(line).and_then(|l| l.split_once('=')).map(|(key, _)| format!(", {}", key.trim()));
+    format!("строка {}{}: {message}", line + 1, key.unwrap_or_default())
 }
 
 /// Atomic write; on Unix the file is readable by the owner only.
@@ -248,6 +262,23 @@ mod tests {
     #[test]
     fn empty_file_is_the_default_config() {
         assert_eq!(toml::from_str::<Config>("").unwrap(), Config::default());
+    }
+
+    #[test]
+    fn errors_name_the_place_but_not_the_value() {
+        let dir = tempfile::tempdir().unwrap();
+        let path = dir.path().join("p.toml");
+        for (line, place) in [
+            ("api_key = \"hunter2\"", "строка 3, api_key: "),
+            ("api_kye = \"hunter2\"", "строка 3, api_kye: "),
+            ("api_key = \"hunter2", "строка 3, api_key: "),
+            ("hunter2", "строка 3: "),
+        ] {
+            fs::write(&path, format!("version = 1\n[reputation]\n{line}\n")).unwrap();
+            let text = load(&path).unwrap_err().to_string();
+            assert!(text.contains(place), "{text}");
+            assert!(!text.contains("hunter2"), "{text}");
+        }
     }
 
     #[test]
