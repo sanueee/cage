@@ -3,4 +3,5 @@
 
 pub mod paths;
 pub mod presets;
+pub mod summary;
 pub mod text;
