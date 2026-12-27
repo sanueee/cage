@@ -7,7 +7,7 @@ mod reputation;
 #[cfg(test)]
 mod testing;
 
-use std::{net::IpAddr, time::Duration};
+use std::{fmt, net::IpAddr, time::Duration};
 
 use cage_net::socks::SocksError;
 use url::Url;
@@ -52,11 +52,26 @@ pub struct Liveness {
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq, PartialOrd, Ord)]
 pub enum Grade {
+    /// Only given by services that grade on their own.
+    APlus,
     A,
     B,
     C,
     D,
     F,
+}
+
+impl fmt::Display for Grade {
+    fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
+        f.write_str(match self {
+            Self::APlus => "A+",
+            Self::A => "A",
+            Self::B => "B",
+            Self::C => "C",
+            Self::D => "D",
+            Self::F => "F",
+        })
+    }
 }
 
 /// Provider-independent summary. `None` means the provider did not say.
@@ -67,13 +82,22 @@ pub struct IpReport {
     pub org: Option<String>,
     pub country: Option<String>,
     pub city: Option<String>,
+    /// What the network is used for in the words of the provider, for example
+    /// `Datacenter IP`.
+    pub usage: Option<String>,
     pub datacenter: Option<bool>,
     pub vpn: Option<bool>,
     pub proxy: Option<bool>,
     pub tor: Option<bool>,
     pub abuser: Option<bool>,
+    /// Confirmed risks that have no field of their own or say more than
+    /// `abuser` does, ready to print: `187 abuse reports`.
+    pub findings: Vec<String>,
     /// 0 (clean) to 100, as reported by the provider.
     pub risk: Option<u8>,
+    /// 0 (bad) to 100 (clean), as reported by the provider. The opposite
+    /// direction of `risk`; services that rate one do not rate the other.
+    pub purity: Option<u8>,
     pub grade: Grade,
 }
 
@@ -82,6 +106,8 @@ impl IpReport {
     /// is then the neutral `B` and is not a verdict about the address.
     pub fn has_signals(&self) -> bool {
         self.risk.is_some()
+            || self.purity.is_some()
+            || !self.findings.is_empty()
             || [self.datacenter, self.vpn, self.proxy, self.tor, self.abuser].iter().any(Option::is_some)
     }
 }

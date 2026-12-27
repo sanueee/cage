@@ -223,8 +223,13 @@ fn check_network(cfg: &Config, r: &mut Report) {
     if n.isolation == Isolation::Soft {
         r.warn("network.isolation", "soft: programs that ignore HTTP_PROXY reach the network past the bridge");
     }
-    if cfg.reputation.provider == Provider::IpQualityScore && cfg.reputation.api_key.is_none() {
-        r.error("reputation.api_key", "ipqualityscore needs a key");
+    let needs_key = match cfg.reputation.provider {
+        Provider::None | Provider::IpapiIs | Provider::ProxycheckIo => None,
+        Provider::IpQualityScore => Some("ipqualityscore"),
+        Provider::CleanIp => Some("cleanip.io"),
+    };
+    if let (Some(name), SecretRef::None) = (needs_key, &cfg.reputation.api_key) {
+        r.error("reputation.api_key", format!("{name} needs a key"));
     }
 }
 
@@ -620,6 +625,25 @@ mod tests {
         let issues = validate_static(&c);
         assert!(!has_errors(&issues), "{issues:?}");
         assert_eq!(issues.len(), 6, "{issues:?}");
+    }
+
+    #[test]
+    fn some_reputation_services_need_a_key() {
+        for (provider, needs_key) in [
+            ("none", false),
+            ("ipapi.is", false),
+            ("proxycheck.io", false),
+            ("ipqualityscore", true),
+            ("cleanip.io", true),
+        ] {
+            let mut c = usable();
+            c.reputation = toml::from_str(&format!("provider = \"{provider}\"")).unwrap();
+            let messages: Vec<_> = validate_static(&c).into_iter().map(|i| (i.key, i.message)).collect();
+            let missing = ("reputation.api_key".to_owned(), format!("{provider} needs a key"));
+            assert_eq!(messages, if needs_key { vec![missing] } else { vec![] });
+            c.reputation.api_key = SecretRef::Env("KEY".into());
+            assert!(validate_static(&c).is_empty());
+        }
     }
 
     #[test]

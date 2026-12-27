@@ -197,7 +197,7 @@ liveness_url = "https://www.gstatic.com/generate_204"
 source = "keychain:proxies-default"   # or file:PATH, env:NAME, none
 
 [reputation]
-provider = "proxycheck.io"   # or ipapi.is, ipqualityscore (needs a key), none
+provider = "proxycheck.io"   # or cleanip.io, ipqualityscore (both need a key), ipapi.is, none
 api_key = "none"
 
 [clipboard]
@@ -254,6 +254,10 @@ host:1080
 ```
 
 In the URL form, special characters in the login and password are percent-encoded (`@` is `%40`).
+
+### IP check
+
+With a provider in `[reputation]`, `cage start` shows what the service knows about the external IP before you agree to start: the location, the network, its type, the risks and a grade from A to F. `cleanip.io` also rates how clean the address is, from 0 to 100, and needs an API key: `cage configure` asks for it. Its free plan covers 20 different addresses a day and names only three risks: proxy, VPN and Tor.
 
 ### Tools and agents
 
