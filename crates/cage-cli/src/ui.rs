@@ -5,10 +5,12 @@
 use std::{
     fmt::Display,
     io::{IsTerminal, Write},
+    sync::atomic::{AtomicBool, Ordering},
     time::Duration,
 };
 
 use anstyle::{AnsiColor, Color, Style};
+use crossterm::{cursor::MoveTo, style::Print, terminal};
 use inquire::ui::{Color as InquireColor, RenderConfig, StyleSheet, Styled};
 
 const fn fg(c: AnsiColor) -> Style {
@@ -39,6 +41,15 @@ pub fn paint(style: Style, text: impl Display) -> String {
     format!("{style}{text}{style:#}")
 }
 
+/// A warning or an error is on the screen and no question was answered since.
+static UNREAD: AtomicBool = AtomicBool::new(false);
+
+/// Whether the last warning or error would be gone unread if the page turned
+/// now. An answered question clears it: the message stood right above it.
+pub fn has_unread() -> bool {
+    UNREAD.load(Ordering::Relaxed)
+}
+
 // Write errors are ignored on purpose. `println!` panics when the terminal
 // window is already closed, and that is exactly when the cleanup has to run.
 
@@ -47,10 +58,12 @@ pub fn ok(msg: impl Display) {
 }
 
 pub fn warn(msg: impl Display) {
+    UNREAD.store(true, Ordering::Relaxed);
     let _ = writeln!(anstream::stderr(), "{} {msg}", paint(caution(), "[warn]"));
 }
 
 pub fn fail(msg: impl Display) {
+    UNREAD.store(true, Ordering::Relaxed);
     let _ = writeln!(anstream::stderr(), "{} {msg}", paint(bad(), "[fail]"));
 }
 
@@ -63,7 +76,19 @@ pub fn title(msg: impl Display) {
     let _ = writeln!(anstream::stdout(), "\n{}", paint(accent().bold(), msg));
 }
 
-/// `2/7  Folders` heading of a wizard step with a one-line explanation.
+/// Starts a clean page with a heading. The old page is not erased but pushed up
+/// into the scrollback: as many line breaks as there are rows move everything
+/// down to the cursor out of the window.
+pub fn page(heading: impl Display) {
+    let mut out = std::io::stdout();
+    let _ = match terminal::size() {
+        Ok((_, rows)) if rows > 0 => crossterm::execute!(out, Print("\n".repeat(rows.into())), MoveTo(0, 0)),
+        _ => writeln!(out),
+    };
+    let _ = writeln!(anstream::stdout(), "{}", paint(accent().bold(), heading));
+}
+
+/// `2/8  Folders` heading of a wizard step with a short explanation.
 pub fn step(n: usize, total: usize, name: &str, hint: &str) {
     let _ = writeln!(anstream::stdout(), "\n{}  {}", paint(accent(), format!("{n}/{total}")), paint(BOLD, name));
     let _ = writeln!(anstream::stdout(), "{}", paint(DIM, hint));
@@ -98,6 +123,7 @@ pub fn setup_prompts() {
 /// `None` when the user pressed Esc or Ctrl+C.
 pub fn answered<T>(result: inquire::error::InquireResult<T>) -> anyhow::Result<Option<T>> {
     use inquire::InquireError::{OperationCanceled, OperationInterrupted};
+    UNREAD.store(false, Ordering::Relaxed);
     match result {
         Ok(v) => Ok(Some(v)),
         Err(OperationCanceled | OperationInterrupted) => Ok(None),
@@ -133,6 +159,20 @@ pub fn duration(d: Duration) -> String {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn an_answer_marks_the_messages_above_as_read() {
+        use inquire::InquireError::OperationCanceled;
+        assert!(!has_unread());
+        warn("a test warning");
+        assert!(has_unread());
+        assert_eq!(answered(Ok(1)).unwrap(), Some(1));
+        assert!(!has_unread());
+        fail("a test error");
+        assert!(has_unread());
+        assert_eq!(answered::<()>(Err(OperationCanceled)).unwrap(), None);
+        assert!(!has_unread());
+    }
 
     #[test]
     fn human_units() {
