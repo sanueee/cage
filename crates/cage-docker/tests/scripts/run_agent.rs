@@ -95,7 +95,8 @@ fn every_failure_names_the_step_and_the_way_out() {
     let refusal = Server::new("HTTP/1.1 502 Bad Gateway\r\nContent-Length: 0\r\n\r\n");
     let silent = Server::new("");
     let https = [("CAGE_IP_CHECK_URL", "https://ip.test/")];
-    let cases: [(u16, &[(&str, &str)], &str, &str); 7] = [
+    type Env<'a> = &'a [(&'a str, &'a str)];
+    let cases: [(u16, Env, &str, &str); 7] = [
         (1, &[("HTTP_PROXY", "")], "1/4", "cage attach"),
         (1, &[("HTTP_PROXY", "socks5://u:hunter2@h:1")], "1/4", "cage attach"),
         (1, &[("HTTP_PROXY", "http://no-such-host.invalid:1")], "2/4", "cage start"),
