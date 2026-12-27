@@ -14,7 +14,8 @@ refuse() { # description, command that must not succeed
     if "$@" >/dev/null 2>&1; then echo "  FAIL  $what"; failed=1; else echo "  pass  $what"; fi
 }
 status() { curl -s -o /dev/null -m 20 -w '%{http_code}' "$1"; }
-connect_status() { curl -s -o /dev/null -m 20 -w '%{http_connect}' "$1"; }
+# Through the bridge even for the names listed in NO_PROXY.
+connect_status() { curl -s -o /dev/null -m 20 --noproxy '' -w '%{http_connect}' "$1"; }
 
 echo "--- privileges"
 refuse "not root" test "$(id -u)" = 0
