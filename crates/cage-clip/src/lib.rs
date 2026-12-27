@@ -2,6 +2,7 @@
 //! Text is never read and the clipboard is never written.
 
 mod image;
+mod sanitize;
 mod server;
 
 use std::{io, net::IpAddr, sync::Arc};
@@ -41,10 +42,6 @@ pub struct ClipConfig {
 }
 
 /// Serves `GET /targets` and `GET /png` to the gate.
-pub async fn start(
-    _cfg: ClipConfig,
-    _source: Arc<dyn ImageSource>,
-    _events: EventSink,
-) -> io::Result<RunningClipServer> {
-    todo!()
+pub async fn start(cfg: ClipConfig, source: Arc<dyn ImageSource>, events: EventSink) -> io::Result<RunningClipServer> {
+    server::start(cfg, source, events).await
 }

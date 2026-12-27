@@ -23,6 +23,7 @@ arboard = { version = "3.7", default-features = false, features = ["image-data"]
 bytes = "1"
 chrono = { version = "0.4", default-features = false, features = ["clock", "serde", "std"] }
 clap = { version = "4.6", features = ["derive", "wrap_help"] }
+clipboard-win = "5.5"
 crossterm = "0.29"
 directories = "6"
 dunce = "1"
@@ -33,6 +34,9 @@ hyper = { version = "1.13", features = ["http1", "client", "server"] }
 hyper-util = { version = "0.1", features = ["tokio"] }
 inquire = "0.9"
 keyring = { version = "3.6", default-features = false }
+objc2 = "0.6"
+objc2-app-kit = { version = "0.3", default-features = false, features = ["std", "NSPasteboard"] }
+objc2-foundation = { version = "0.3", default-features = false, features = ["std", "NSArray", "NSData", "NSString"] }
 png = "0.18"
 ratatui = "0.30"
 rustls = { version = "0.23", default-features = false, features = ["ring", "std", "tls12"] }
