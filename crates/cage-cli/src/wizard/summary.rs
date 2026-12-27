@@ -228,6 +228,11 @@ fn difference(old: &Value, new: &Value) -> Option<String> {
             let only_in =
                 |x: &[String], y: &[String]| -> Vec<String> { x.iter().filter(|i| !y.contains(i)).cloned().collect() };
             let (added, removed) = (only_in(b, a), only_in(a, b));
+            // Edited in place: `old -> new` says more than "added, removed".
+            let edited: Vec<_> = a.iter().zip(b).filter(|(x, y)| x != y).collect();
+            if a.len() == b.len() && edited.len() == added.len() && added.len() == removed.len() && !edited.is_empty() {
+                return Some(edited.iter().map(|(x, y)| format!("{x} -> {y}")).collect::<Vec<_>>().join("; "));
+            }
             let mut parts = Vec::new();
             if !added.is_empty() {
                 parts.push(format!("добавлено {}", added.join(", ")));
@@ -265,6 +270,7 @@ pub fn brief(section: Section, c: &Config) -> String {
                 format!("{modules} + {}", plural(extra, ["пакет", "пакета", "пакетов"]))
             }
         }
+        Section::Proxy if c.proxy.source.is_none() => "не используется, всё идёт напрямую".into(),
         Section::Proxy => source_name(&c.proxy.source),
         Section::Routing => {
             let mut out = format!("по умолчанию {}", route_name(c.routing.default));
@@ -414,7 +420,7 @@ mod tests {
             text,
             [
                 "Папки|добавлено ~/w -> /w (чтение и запись)",
-                "Инструменты|модули: добавлено rust; убрано git",
+                "Инструменты|модули: git -> rust",
                 "Маршруты|по умолчанию: proxy -> direct",
                 "Маршруты|proxy: добавлено *.openai.com",
                 "Образ|переменные: нет -> KEY",
@@ -426,6 +432,17 @@ mod tests {
         new.environment.env.insert("KEY".into(), "other".into());
         let same_names = changes(&before, &new);
         assert_eq!(same_names, [(Section::Image, "переменные: изменено содержимое".to_owned())]);
+    }
+
+    #[test]
+    fn list_differences() {
+        let list = |v: &[&str]| Value::Many(v.iter().map(|s| s.to_string()).collect());
+        let diff = |a: &[&str], b: &[&str]| difference(&list(a), &list(b));
+        assert_eq!(diff(&["a", "b"], &["a", "b"]), None);
+        assert_eq!(diff(&["a", "b"], &["b", "a"]).as_deref(), Some("изменён порядок"));
+        assert_eq!(diff(&["a", "b"], &["a", "c"]).as_deref(), Some("b -> c"));
+        assert_eq!(diff(&["a", "b"], &["b", "c"]).as_deref(), Some("добавлено c; убрано a"));
+        assert_eq!(diff(&["a"], &["b", "c"]).as_deref(), Some("добавлено b, c; убрано a"));
     }
 
     #[test]
