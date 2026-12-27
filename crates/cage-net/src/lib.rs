@@ -6,8 +6,11 @@
 //! ```
 
 pub mod bridge;
+mod direct;
 pub mod events;
+mod flow;
 pub mod gate;
+mod serve;
 pub mod socks;
 
 pub use bridge::{Bridge, BridgeConfig, RunningBridge};
