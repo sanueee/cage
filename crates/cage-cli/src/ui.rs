@@ -9,6 +9,7 @@ use std::{
 };
 
 use anstyle::{AnsiColor, Color, Style};
+use clap::builder::Styles;
 use inquire::ui::{Color as InquireColor, RenderConfig, StyleSheet, Styled};
 
 const fn fg(c: AnsiColor) -> Style {
@@ -37,6 +38,19 @@ pub fn bad() -> Style {
 
 pub fn paint(style: Style, text: impl Display) -> String {
     format!("{style}{text}{style:#}")
+}
+
+/// Colours of `--help` and of the errors about the command line.
+pub fn help_styles() -> Styles {
+    Styles::plain()
+        .header(accent().bold())
+        .usage(accent().bold())
+        .literal(accent())
+        .placeholder(DIM)
+        .context(DIM)
+        .error(bad().bold())
+        .valid(good())
+        .invalid(caution())
 }
 
 // Write errors are ignored on purpose. `println!` panics when the terminal

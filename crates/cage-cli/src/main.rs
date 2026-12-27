@@ -14,7 +14,7 @@ use std::process::ExitCode;
 
 use anyhow::Context;
 use cage_core::{Config, Paths, ProfileName, store};
-use clap::{Args, Parser, Subcommand};
+use clap::{Args, CommandFactory, FromArgMatches, Parser, Subcommand};
 
 #[derive(Parser)]
 #[command(name = "cage", version, about = "Isolated Linux sandbox for CLI tools and AI agents")]
@@ -129,8 +129,16 @@ impl App {
     }
 }
 
+/// `Cli::parse()` with the colours of the program, which are known only at run
+/// time and cannot be written into the attributes above.
+fn parse() -> Cli {
+    let mut command = Cli::command().styles(ui::help_styles());
+    let matches = command.get_matches_mut();
+    Cli::from_arg_matches(&matches).unwrap_or_else(|e| e.format(&mut command).exit())
+}
+
 fn main() -> ExitCode {
-    let cli = Cli::parse();
+    let cli = parse();
     let runtime = match tokio::runtime::Runtime::new() {
         Ok(r) => r,
         Err(e) => {
@@ -175,7 +183,6 @@ mod tests {
 
     #[test]
     fn cli_definition_is_consistent() {
-        use clap::CommandFactory;
         Cli::command().debug_assert();
     }
 }
