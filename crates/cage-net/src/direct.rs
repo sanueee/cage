@@ -48,6 +48,7 @@ pub(crate) fn io_text(e: &io::Error) -> String {
         io::ErrorKind::HostUnreachable => "хост недоступен".into(),
         io::ErrorKind::NetworkUnreachable => "сеть недоступна".into(),
         io::ErrorKind::TimedOut => "сервер не ответил вовремя".into(),
+        io::ErrorKind::UnexpectedEof => "соединение закрыто раньше времени".into(),
         _ => e.to_string(),
     }
 }
